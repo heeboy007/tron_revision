@@ -1,0 +1,37 @@
+
+STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS = [*range(303, 331)]
+STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS = [*range(305, 331)]
+
+rule all:
+    input:
+        expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p1_dur_cache.parquet", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
+        expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p1_dur_cache_lagged.parquet", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS)
+
+rule STAGE0_P1_CACHE_DURATION_NORMAL:
+    input: 
+        "data/pipeline/stage_0_dataset/p1_frozen_config.json"
+    output: 
+        "data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p1_dur_cache.parquet",
+    wildcard_constraints:
+        st0_p1_dnw="\d+"
+    shell:
+        """
+        python -m src.pipeline.stage_0.provider.st0_p1_cache_duration \
+            --window {wildcards.st0_p1_dnw}
+        """
+
+rule STAGE0_P1_CACHE_DURATION_LAGGED:
+    input: 
+        "data/pipeline/stage_0_dataset/p1_frozen_config.json"
+    output: 
+        "data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p1_dur_cache_lagged.parquet"
+    wildcard_constraints:
+        st0_p1_dlw="\d+"
+    shell:
+        """
+        python -m src.pipeline.stage_0.provider.st0_p1_cache_duration \
+            --window {wildcards.st0_p1_dlw} \
+            --lagged
+        """
