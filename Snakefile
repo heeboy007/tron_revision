@@ -1,6 +1,9 @@
 
-STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS = [*range(303, 331)]
-STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS = [*range(305, 331)]
+configfile:
+    "config.json"
+
+STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS = [*range(config["dev_start_window_no"], config["dev_end_window_no"])]
+STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS = [*range(config["dev_lag_start_window_no"], config["dev_end_window_no"])]
 
 rule all:
     input:
@@ -16,7 +19,7 @@ rule STAGE0_P1_CACHE_DURATION_NORMAL:
     output: 
         "data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p1_dur_cache.parquet",
     wildcard_constraints:
-        st0_p1_dnw="\d+"
+        st0_p1_dnw=r"\d+"
     shell:
         """
         python -m src.pipeline.stage_0.provider.st0_p1_cache_duration \
@@ -32,7 +35,7 @@ rule STAGE0_P1_CACHE_DURATION_LAGGED:
     output: 
         "data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p1_dur_cache_lagged.parquet"
     wildcard_constraints:
-        st0_p1_dlw="\d+"
+        st0_p1_dlw=r"\d+"
     shell:
         """
         python -m src.pipeline.stage_0.provider.st0_p1_cache_duration \

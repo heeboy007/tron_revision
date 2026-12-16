@@ -1,5 +1,4 @@
 import json
-import os
 
 from src.util.base_path import ROOT_PATH
 
