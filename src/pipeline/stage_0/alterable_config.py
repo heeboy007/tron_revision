@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from dotenv import load_dotenv
 
-from src.util.base_path import create_dir, MAIN_DATA_PATH
+from src.util.base_path import create_dir, ROOT_PATH
 
 load_dotenv()
 
@@ -26,17 +26,17 @@ STAGE = [
 
 def generate_alterable_config():
     for i, stage_name in enumerate(STAGE):
-        create_dir(MAIN_DATA_PATH / "pipeline" / f"stage_{i}_{stage_name}")
+        create_dir(ROOT_PATH / "pipeline" / f"stage_{i}_{stage_name}")
 
     alterable_config = {
-        "base": str(MAIN_DATA_PATH.absolute()),
-        "pipeline": str((MAIN_DATA_PATH / "pipeline").absolute()),
+        "base": str(ROOT_PATH.absolute()),
+        "pipeline": str((ROOT_PATH / "pipeline").absolute()),
         "st0_duckdb": str(DUCKDB_PATH.absolute()),
-        "st0_duckdb_tmp": str((MAIN_DATA_PATH / "temp").absolute()),
-        "st0_mendeley_label": str((MAIN_DATA_PATH / "mendeley_judicial_labels_v3").absolute()),
+        "st0_duckdb_tmp": str((ROOT_PATH / "temp").absolute()),
+        "st0_mendeley_label": str((ROOT_PATH / "mendeley_judicial_labels_v3").absolute()),
     }
 
-    with open(MAIN_DATA_PATH / "pipeline" / "stage_0_dataset" / "common_alterable_config.json", "w") as f:
+    with open(ROOT_PATH / "pipeline" / "stage_0_dataset" / "common_alterable_config.json", "w") as f:
         json.dump(alterable_config, f, indent=4)
 
 if __name__ == '__main__':

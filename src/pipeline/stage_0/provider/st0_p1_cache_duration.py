@@ -110,13 +110,23 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="--- Pair-duration generator ---")
     parser.add_argument("-w", "--window", type=int, help="window number")
     parser.add_argument("-l", "--lagged", action="store_true", help="to generate lagged version")
+    parser.add_argument("-c", "--config", type=str, help="frozen config path")
+    parser.add_argument("-o", "--output", type=str, help="output path for generated parquet")
     args = parser.parse_args()
 
     window_no = args.window
     is_lagged = args.lagged
+    output_path = Path(args.output)
+    config_path = Path(args.config)
+
+    #make parent dir just incase
+    create_dir(output_path.parent)
 
     alterable_conf = read_json("pipeline/stage_0_dataset/common_alterable_config.json")
-    conf = read_json("pipeline/stage_0_dataset/p1_frozen_config.json")
+    db_path = Path(alterable_conf["st0_duckdb"])
+    db_tmp_path = Path(alterable_conf["st0_duckdb_tmp"])
+
+    conf = read_json(config_path)
 
     #is window_no sane(in the range of dev windows)?
     assert (
@@ -127,22 +137,15 @@ if __name__ == "__main__":
                 conf["dev_lag_start_window_no"] <= window_no and window_no <= conf["dev_lag_end_window_no"]
         ), f"window_no {window_no} should stay inbound, conditions suggested is_lagged: {is_lagged}"
 
-    output_path = Path(alterable_conf["pipeline"]) / 'stage_0_dataset'
-    db_path = Path(alterable_conf["st0_duckdb"])
-    db_tmp_path = Path(alterable_conf["st0_duckdb_tmp"])
-
     # can be at max settings, it's expected to be run alone
     con = get_duckdb_connection(
         db_path=db_path, 
-        memory_limit="1GB",
-        threads=1,                    
+        memory_limit="2GB",
+        threads=2,                    
         temp_directory=db_tmp_path
     )
-    create_dir(output_path / f'w{window_no}')
 
     if is_lagged:
-        lagged_path = output_path / f'w{window_no}' / 'p1_dur_cache_lagged.parquet'
-
         df = cache_window_lagged(
             window_no, 
             con,
@@ -150,20 +153,18 @@ if __name__ == "__main__":
             warmup_window_blocks=conf["warmup_window_block_size"],
             lag_window_blocks=conf["lag_window_block_size"]
         ).to_parquet(
-            path=lagged_path,
+            path=output_path,
             compression="zstd",
             engine="pyarrow"
         )
     else:
-        normal_path = output_path / f'w{window_no}' / 'p1_dur_cache.parquet'
-
         df = cache_window(
             window_no, 
             con,
             window_size=conf["window_block_size"],
             warmup_window_blocks=conf["warmup_window_block_size"]
         ).to_parquet(
-            path=normal_path,
+            path=output_path,
             compression="zstd",
             engine="pyarrow"
         )

@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 this_script_path = os.path.realpath(__file__)
-MAIN_DATA_PATH = (Path(this_script_path) / '..' / '..' / '..' / 'data').resolve()
+ROOT_PATH = (Path(this_script_path) / '..' / '..' / '..').resolve()
 
 def create_dir(directory):
     try:

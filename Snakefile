@@ -11,7 +11,8 @@ rule all:
 
 rule STAGE0_P1_CACHE_DURATION_NORMAL:
     input: 
-        "data/pipeline/stage_0_dataset/p1_frozen_config.json"
+        config="data/pipeline/stage_0_dataset/p1_frozen_config.json",
+        code="src/pipeline/stage_0/provider/st0_p1_cache_duration.py"
     output: 
         "data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p1_dur_cache.parquet",
     wildcard_constraints:
@@ -19,12 +20,15 @@ rule STAGE0_P1_CACHE_DURATION_NORMAL:
     shell:
         """
         python -m src.pipeline.stage_0.provider.st0_p1_cache_duration \
-            --window {wildcards.st0_p1_dnw}
+            --window {wildcards.st0_p1_dnw} \
+            --config {input.config} \
+            --output {output}
         """
 
 rule STAGE0_P1_CACHE_DURATION_LAGGED:
     input: 
-        "data/pipeline/stage_0_dataset/p1_frozen_config.json"
+        config="data/pipeline/stage_0_dataset/p1_frozen_config.json",
+        code="src/pipeline/stage_0/provider/st0_p1_cache_duration.py"
     output: 
         "data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p1_dur_cache_lagged.parquet"
     wildcard_constraints:
@@ -33,5 +37,7 @@ rule STAGE0_P1_CACHE_DURATION_LAGGED:
         """
         python -m src.pipeline.stage_0.provider.st0_p1_cache_duration \
             --window {wildcards.st0_p1_dlw} \
-            --lagged
+            --lagged \
+            --config {input.config} \
+            --output {output}
         """
