@@ -56,7 +56,7 @@ def pair_fifo_arrays(src, dst, amt, bn, is_d, start_bn: int, end_bn: int):
         return gi, np.arange(idx.size) - np.searchsorted(gi, gi)
 
     dg, dk = rank_in_group(d_idx)
-    in_window = (bn[d_idx] >= start_bn) & (bn[d_idx] <= end_bn)
+    in_window = (bn[d_idx] >= start_bn) & (bn[d_idx] < end_bn)
     d_idx, dg, dk = d_idx[in_window], dg[in_window], dk[in_window]
     concurrent = open_before[d_idx] > 0
     del open_before

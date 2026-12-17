@@ -29,7 +29,7 @@ rule STAGE0_P1_CACHE_DURATION_NORMAL:
     resources:
         mem_mb=4096
     input: 
-        config="data/pipeline/stage_0_dataset/p1_frozen_config.json",
+        config="config/stage_0_dataset/p1_frozen_config.json",
         code="src/pipeline/stage_0/provider/st0_p1_cache_duration.py"
     output: 
         "data/pipeline/stage_0_dataset/w{window}/p1_dur_cache.parquet",
@@ -45,7 +45,7 @@ rule STAGE0_P1_CACHE_DURATION_LAGGED:
     resources:
         mem_mb=4096
     input: 
-        config="data/pipeline/stage_0_dataset/p1_frozen_config.json",
+        config="config/stage_0_dataset/p1_frozen_config.json",
         code="src/pipeline/stage_0/provider/st0_p1_cache_duration.py"
     output: 
         "data/pipeline/stage_0_dataset/w{window}/p1_dur_cache_lagged.parquet"

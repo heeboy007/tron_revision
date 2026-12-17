@@ -1,7 +1,0 @@
-{
-    "base": "/Users/mainframe/Workspace/tron_revision",
-    "pipeline": "/Users/mainframe/Workspace/tron_revision/pipeline",
-    "st0_duckdb": "/Users/mainframe/Workspace/Duckdb/tron.db",
-    "st0_duckdb_tmp": "/Users/mainframe/Workspace/tron_revision/temp",
-    "st0_mendeley_label": "/Users/mainframe/Workspace/tron_revision/mendeley_judicial_labels_v3"
-}

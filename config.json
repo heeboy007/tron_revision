@@ -2,6 +2,6 @@
     "dev_start_window_no": 300,
     "dev_end_window_no": 330,
     "window_block_size": 200000,
-    "warmup_window_block_size": 432000,
-    "lag_window_block_size": 432000
+    "warmup_window_block_size": 403200,
+    "lag_window_block_size": 129600
 }

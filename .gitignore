@@ -6,8 +6,14 @@ dist/
 wheels/
 *.egg-info
 
+# os
+.DS_Store
+
 # Virtual environments
 .venv
+
+# all alterable configs
+*_alterable_config.json
 
 # privates
 .env
