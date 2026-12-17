@@ -1,5 +1,7 @@
 {
-    "dev_start_window_no": 303,
+    "dev_start_window_no": 300,
     "dev_end_window_no": 330,
-    "dev_lag_start_window_no": 305
+    "window_block_size": 200000,
+    "warmup_window_block_size": 432000,
+    "lag_window_block_size": 432000
 }

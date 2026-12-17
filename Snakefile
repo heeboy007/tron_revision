@@ -1,12 +1,22 @@
 
 configfile:
     "config.json"
-
-STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS = [*range(config["dev_start_window_no"], config["dev_end_window_no"] + 1)]
-STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS = [*range(config["dev_lag_start_window_no"], config["dev_end_window_no"] + 1)]
-
 wildcard_constraints:
     window=r"\d+"
+
+def ceil_num(x):
+    return -(-x // 1) if isinstance(x, float) else x
+
+def calcualte_windows(is_lagged = False):
+    needed = config["warmup_window_block_size"]
+    if is_lagged:
+        needed += config["lag_window_block_size"]
+    start = int(config["dev_start_window_no"] + ceil_num(needed / config["window_block_size"]))
+    end = config["dev_end_window_no"] + 1
+    return [*range(start, end)]
+
+STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS = calcualte_windows()
+STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS = calcualte_windows(is_lagged=True)
 
 rule all:
     input:
