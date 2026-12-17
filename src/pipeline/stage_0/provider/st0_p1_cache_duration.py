@@ -9,6 +9,7 @@ from src.util.json_as_config import read_json
 from src.pipeline.stage_0.db_conncet import get_duckdb_connection
 from src.pipeline.stage_0.provider.db_query import filtered_delegation
 from src.pipeline.stage_0.provider.pairing import pair_fifo_arrays
+from src.pipeline.stage_0.provider.check_window import check_if_in_dev_window
 
 def cache_window(
         window_no, 
@@ -55,7 +56,7 @@ def cache_window(
     return lagged
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="--- Pair-duration generator ---")
+    parser = argparse.ArgumentParser(description="--- pair-duration cache  ---")
     parser.add_argument("-w", "--window", type=int, help="window number")
     parser.add_argument("-l", "--lagged", action="store_true", help="to generate lagged version")
     parser.add_argument("-c", "--config", type=str, help="frozen config path")
@@ -70,20 +71,18 @@ if __name__ == "__main__":
     #make parent dir just incase
     create_dir(output_path.parent)
 
-    alterable_conf = read_json("pipeline/stage_0_dataset/common_alterable_config.json")
+    alterable_conf = read_json("configs/stage_0_dataset/common_alterable_config.json")
     db_path = Path(alterable_conf["st0_duckdb"])
     db_tmp_path = Path(alterable_conf["st0_duckdb_tmp"])
 
     conf = read_json(config_path)
 
     #is window_no sane(in the range of dev windows)?
-    assert (
-            not is_lagged and 
-                conf["dev_start_window_no"] <= window_no and window_no <= conf["dev_end_window_no"]
-        ) or (
-            is_lagged and 
-                conf["dev_lag_start_window_no"] <= window_no and window_no <= conf["dev_lag_end_window_no"]
-        ), f"window_no {window_no} should stay inbound, conditions suggested is_lagged: {is_lagged}"
+    assert check_if_in_dev_window(
+        window_no, 
+        config=conf,
+        is_lagged=is_lagged
+    ), f"window_no {window_no} should stay inbound, conditions suggested is_lagged: {is_lagged}"
 
     # can be at max settings, it's expected to be run alone
     con = get_duckdb_connection(

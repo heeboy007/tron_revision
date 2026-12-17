@@ -1,37 +1,50 @@
 import argparse
+import numpy as np
+import pandas as pd
 from pathlib import Path
 
+from src.util.base_path import create_dir
 from src.util.json_as_config import read_json
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="--- block histogram(using lag) ---")
-    parser.add_argument("-w", "--window", type=int, help="window number")
-    parser.add_argument("-c", "--config", type=str, help="frozen config path")
-    parser.add_argument("-o", "--output", type=str, help="output path for generated parquet")
+    parser.add_argument("-d", "--data", type=Path, help="data parquet contains lagged window information")
+    parser.add_argument("-c", "--config", type=Path, help="frozen config path")
+    parser.add_argument("-o", "--output", type=Path, help="output path for generated parquet")
     args = parser.parse_args()
 
-    window_no = args.window
-    is_lagged = args.lagged
-    output_path = Path(args.output)
-    config_path = Path(args.config)
+    data_path = args.data
+    output_path = args.output
+    config_path = args.config
 
-    #make parent dir just incase
+    #make parent dir just in case
     create_dir(output_path.parent)
-
-    alterable_conf = read_json("pipeline/stage_0_dataset/common_alterable_config.json")
-    db_path = Path(alterable_conf["st0_duckdb"])
-    db_tmp_path = Path(alterable_conf["st0_duckdb_tmp"])
 
     conf = read_json(config_path)
 
-    #is window_no sane(in the range of dev windows)?
-    assert (
-            not is_lagged and 
-                conf["dev_start_window_no"] <= window_no and window_no <= conf["dev_end_window_no"]
-        ) or (
-            is_lagged and 
-                conf["dev_lag_start_window_no"] <= window_no and window_no <= conf["dev_lag_end_window_no"]
-        ), f"window_no {window_no} should stay inbound, conditions suggested is_lagged: {is_lagged}"
+    menu_candidates = conf["hurisitc_menu_choice"]
+    sr, er = conf["hist_range_start_ratio"], conf["hist_range_end_ratio"]
 
-    # can be at max settings, it's expected to be run alone
+    assert sr < 1.0 and er > 1.0
+
+    df = pd.read_parquet(Path(data_path), engine="pyarrow")
+
+    provider_duration_pair = df[["src", "dur"]].to_numpy(np.int64)
+
+    uk, counts = np.unique(provider_duration_pair, return_counts=True, axis=0)
+    
+    # We need to stack the 2 columns from uk with the single column 'counts'
+    stacked_data = np.hstack((uk, counts[:, None]))
+
+    df_output = pd.DataFrame(stacked_data, columns=['src', 'dur', 'count'])
+
+    # Save the result to the specified output path in Parquet format
+    df_output.to_parquet(
+        path=output_path,
+        compression="zstd",
+        engine="pyarrow"
+    )
+    
+
+
     

@@ -10,5 +10,7 @@
         28800,
         57600,
         86400
-    ]
+    ],
+    "hist_range_start_ratio": 0.8,
+    "hist_range_end_ratio": 1.5
 }

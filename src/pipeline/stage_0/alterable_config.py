@@ -27,7 +27,7 @@ STAGE = [
 def generate_alterable_config():
     #generate config and data output dir
     for i, stage_name in enumerate(STAGE):
-        create_dir(ROOT_PATH / "config" / f"stage_{i}_{stage_name}")
+        create_dir(ROOT_PATH / "configs" / f"stage_{i}_{stage_name}")
         create_dir(ROOT_PATH / "data" / "pipeline" / f"stage_{i}_{stage_name}")
 
     alterable_config = {
@@ -38,7 +38,7 @@ def generate_alterable_config():
         "st0_mendeley_label": str((ROOT_PATH / "data" / "mendeley_judicial_labels_v3").absolute()),
     }
 
-    with open(ROOT_PATH / "config" / "stage_0_dataset" / "common_alterable_config.json", "w") as f:
+    with open(ROOT_PATH / "configs" / "stage_0_dataset" / "common_alterable_config.json", "w") as f:
         json.dump(alterable_config, f, indent=4)
 
 if __name__ == '__main__':
