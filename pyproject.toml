@@ -16,5 +16,6 @@ dependencies = [
     "pyarrow>=26.0.1",
     "python-dotenv>=1.2.4",
     "snakemake>=9.27.2",
+    "statsmodels>=0.15.0",
     "xgboost>=3.4.1",
 ]

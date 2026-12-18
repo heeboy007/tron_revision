@@ -5,6 +5,7 @@ build/
 dist/
 wheels/
 *.egg-info
+.ipynb_checkpoint
 
 # os
 .DS_Store

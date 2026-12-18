@@ -11,6 +11,8 @@
         57600,
         86400
     ],
-    "hist_range_start_ratio": 0.8,
-    "hist_range_end_ratio": 1.5
+    "blind_log_space": 0.25,
+    "max_log_space": 0.5,
+    "cutoff_start": 134,
+    "cutoff_end": 129600
 }
