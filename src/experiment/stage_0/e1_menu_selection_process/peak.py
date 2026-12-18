@@ -13,8 +13,8 @@ def count_providers_by_duration(df: pd.DataFrame, dur: np.ndarray) -> np.ndarray
     위임이 1건이든 1000건이든 한 duration에서는 1명으로 센다.
     그래서 어떤 제공자도 한 자리의 값을 1보다 많이 바꾸지 못한다.
     """
-    #why is this asssertion needed?
-    #assert not df.duplicated(["src", "dur"]).any(), "(src, dur) 쌍이 중복되면 제공자를 두 번 세게 된다"
+    #this assertions is not really needed... but LLM insists anyway.
+    assert not df.duplicated(["src", "dur"]).any(), "(src, dur) pair dulication detected, check data sanity"
     in_range = (df["dur"] >= dur[0]) & (df["dur"] <= dur[-1])
     position = (df.loc[in_range, "dur"] - dur[0]).to_numpy()
     return np.bincount(position, minlength=len(dur))

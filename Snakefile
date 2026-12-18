@@ -26,8 +26,8 @@ rule all:
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p1_dur_cache_lagged.parquet", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p2_lagged_prov_dur_count.parquet", 
-            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS)
-        expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/e1_menu_selection_results.json", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/e1_menu_selection_results.csv", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS)
 
 rule STAGE0_P1_CACHE_DURATION_NORMAL:
@@ -86,7 +86,7 @@ rule STAGE0_E1_MENU_SELECTION_PROCESS:
         config="configs/stage_0_dataset/e1_frozen_config.json",
         data="data/pipeline/stage_0_dataset/w{window}/p2_lagged_prov_dur_count.parquet"
     output: 
-        "data/pipeline/stage_0_dataset/w{window}/e1_menu_selection_results.json"
+        "data/pipeline/stage_0_dataset/w{window}/e1_menu_selection_results.csv"
     shell:
         """
         python -m src.experiment.stage_0.e1_menu_selection_process.main \

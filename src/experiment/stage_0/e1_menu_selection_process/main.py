@@ -12,6 +12,8 @@ from src.experiment.stage_0.e1_menu_selection_process.baseline import (
     define_degree_by_CV
 )
 from src.experiment.stage_0.e1_menu_selection_process.significance import (
+    fit_and_predict,
+    excess_mass,
     bootstrap_excess,
     judge_menus
 )
@@ -76,6 +78,8 @@ if __name__ == "__main__":
         mask=mask
     )
 
+    baseline_pred = fit_and_predict(dur, votes, mask, chosen)
+    
     bs_result = bootstrap_excess(
         df, 
         dur=dur,
@@ -92,10 +96,15 @@ if __name__ == "__main__":
     histogram_by_provider_count = count_providers_by_duration(df, dur)
 
     result_2 = pd.DataFrame()
-    for menu in menu_candidates:
-        df_dictionary = pd.DataFrame([find_peak(dur, histogram_by_provider_count, menu, blind_start_ratio, blind_end_ratio, max_start_ratio, max_end_ratio)])
+    for index, menu in enumerate(menu_candidates):
+        peak = find_peak(dur, histogram_by_provider_count, menu, blind_start_ratio, blind_end_ratio, max_start_ratio, max_end_ratio)
+        basline_comp = excess_mass(dur, votes, baseline_pred, menu, blind_start_ratio, blind_end_ratio)
+        raw = { **peak, **basline_comp }
+        df_dictionary = pd.DataFrame(raw, index=[index])
+        pd.concat([result_2, df_dictionary], ignore_index=True)
         result_2 = pd.concat([result_2, df_dictionary], ignore_index=True)
 
     merged = pd.merge(result_1, result_2, on="menu", how="inner")
+    merged["chosen_degree"] = chosen
     merged["selected"] = merged["passed"] & merged["peak_inside"]
-    merged.to_csv(output_path)
+    merged.to_csv(output_path, index=False)
