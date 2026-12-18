@@ -1,5 +1,5 @@
 
-# E1: Experiment Rational
+# E1: Menu 구간 선정(창별)
 
 이 실험이 필요한 이유는 딱 하나, 개발창에서 메뉴를 뽑는 과정을 실험해보기 위해서이다.
 이미 유명한 energy market에서 energy를 위임 받는 기간 설정들을 뽑아왔다.
@@ -46,13 +46,8 @@
 2. end는 129600 
 이다. 각각 제일 작은 menu와 제일 큰 menu에서 1.5배 margin을 적용한 것이다.
 
-### Menuness's purpose, is to check the following :
-"Are there many delegation out of flash and menu-like periods?"
-So, not to short, which gives no information, and has set duration, such as 30 min, 1 hour, 1 day?
-These time durations are tied to the real-life time, and energey delegation doesn't need to obey them.
-But if they do, we can predict that's because tron's energy market will just set it so.
-Of course this is just a theory, we need to test them later on.
-We detect some very particular time durations, not really tied to any 'meaningful' real-life time.
+### Test for
+Menuness purpose is, to detect some very particular time durations not really tied to any 'meaningful' real-life time.
 But, there is a caveat to this, and we really don't know what are 'meaningful' real-life time is.
 Most likely, is the energy market's choice, after all.
 So be check those values here.
