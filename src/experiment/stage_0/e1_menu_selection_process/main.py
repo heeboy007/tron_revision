@@ -9,12 +9,15 @@ from src.experiment.stage_0.e1_menu_selection_process.load import (
     generate_blind_range
 )
 from src.experiment.stage_0.e1_menu_selection_process.baseline import (
-    fit_and_predict,
     define_degree_by_CV
 )
 from src.experiment.stage_0.e1_menu_selection_process.significance import (
     bootstrap_excess,
     judge_menus
+)
+from src.experiment.stage_0.e1_menu_selection_process.peak import (
+    count_providers_by_duration,
+    find_peak
 )
 
 if __name__ == "__main__":
@@ -26,6 +29,7 @@ if __name__ == "__main__":
 
     config_path = args.config
     data_path = args.data
+    output_path = args.output
 
     df = pd.read_parquet(data_path, engine="pyarrow")
 
@@ -44,10 +48,10 @@ if __name__ == "__main__":
     blind_start_ratio, blind_end_ratio = min_normal_rate_increase ** (-bls), min_normal_rate_increase ** bls
     max_start_ratio, max_end_ratio = min_normal_rate_increase ** (-mls), min_normal_rate_increase ** mls
     cutoff_start, cutoff_end = conf["cutoff_start"], conf["cutoff_end"]
+    
+    max_duration, _, dur, votes = build_histogram_by_share(df, cutoff_end)
 
-    max_duration, undefined_durations, dur, votes = build_histogram_by_share(df, cutoff_end)
-
-    max_duration = dur.max()
+    # ----------- COND 1
     blind_range = generate_blind_range(
         menu_candidates=menu_candidates,
         blind_start_ratio=blind_start_ratio,
@@ -65,18 +69,11 @@ if __name__ == "__main__":
     votes = votes[in_range]
     mask = mask[in_range]
 
-    chosen, result = define_degree_by_CV(
+    chosen, _ = define_degree_by_CV(
         blind_range=blind_range, 
         dur=dur,
         votes=votes,
         mask=mask
-    )
-    
-    baseline_pred = fit_and_predict(
-        dur=dur,
-        votes=votes,
-        mask=mask,
-        degree=chosen
     )
 
     bs_result = bootstrap_excess(
@@ -90,4 +87,15 @@ if __name__ == "__main__":
     )
 
     result_1 = judge_menus(bs_result, menu_candidates)
-    
+
+    # ----------- COND 2
+    histogram_by_provider_count = count_providers_by_duration(df, dur)
+
+    result_2 = pd.DataFrame()
+    for menu in menu_candidates:
+        df_dictionary = pd.DataFrame([find_peak(dur, histogram_by_provider_count, menu, blind_start_ratio, blind_end_ratio, max_start_ratio, max_end_ratio)])
+        result_2 = pd.concat([result_2, df_dictionary], ignore_index=True)
+
+    merged = pd.merge(result_1, result_2, on="menu", how="inner")
+    merged["selected"] = merged["passed"] & merged["peak_inside"]
+    merged.to_csv(output_path)
