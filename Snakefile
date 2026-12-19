@@ -28,6 +28,10 @@ rule all:
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p2_lagged_prov_dur_count.parquet", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/e1_menu_selection_results.csv", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e2_menuness_by_provider.parquet", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e2_menuness_summary.json", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS)
 
 rule STAGE0_P1_CACHE_DURATION_NORMAL:
@@ -78,19 +82,23 @@ rule STAGE0_P2_CACHE_BLOCK_HIST:
             --output {output}
         """
 
-rule STAGE0_E1_MENU_SELECTION_PROCESS:
+rule STAGE1_E2_RDH_MENUNESS:
     resources:
-        mem_mb=2048
+        mem_mb=1024
     input: 
-        code="src/pipeline/stage_0/provider/st0_p2_block_hist.py",
-        config="configs/stage_0_dataset/e1_frozen_config.json",
-        data="data/pipeline/stage_0_dataset/w{window}/p2_lagged_prov_dur_count.parquet"
+        code="src/experiment/stage_1/e2_menuness/main.py",
+        config="configs/stage_1_rdh_thresholds/e2_frozen_config.json",
+        data="data/pipeline/stage_0_dataset/w{window}/p2_lagged_prov_dur_count.parquet",
+        menu="data/pipeline/stage_0_dataset/w{window}/e1_menu_selection_results.csv"
     output: 
-        "data/pipeline/stage_0_dataset/w{window}/e1_menu_selection_results.csv"
+        parquet="data/pipeline/stage_1_rdh_thresholds/w{window}/e2_menuness_by_provider.parquet",
+        summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e2_menuness_summary.json"
     shell:
         """
-        python -m src.experiment.stage_0.e1_menu_selection_process.main \
+        python -m src.experiment.stage_1.e2_menuness.main \
             --data {input.data} \
+            --menu {input.menu} \
             --config {input.config} \
-            --output {output}
+            --output {output.parquet} \
+            --summary {output.summary}
         """
