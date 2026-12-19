@@ -34,6 +34,8 @@ rule all:
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p3_usdt_transfers.parquet", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
+        expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p4_cache_interval.parquet", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/e1_menu_selection_results.csv", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e2_menuness_by_provider.parquet", 
@@ -112,6 +114,22 @@ rule STAGE0_P3_CACHE_USDT:
     shell:
         """
         python -m src.pipeline.stage_0.sender.st0_p3_cache_usdt \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output}
+        """
+
+rule STAGE0_P4_CACHE_INTERVAL:
+    resources:
+        mem_mb=4096
+    input: 
+        config="configs/stage_0_dataset/p1_frozen_config.json",
+        code="src/pipeline/stage_0/sponsor/st0_p4_cache_interval.py"
+    output: 
+        "data/pipeline/stage_0_dataset/w{window}/p4_cache_interval.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.sponsor.st0_p4_cache_interval \
             --window {wildcards.window} \
             --config {input.config} \
             --output {output}

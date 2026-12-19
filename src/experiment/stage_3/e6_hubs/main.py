@@ -20,19 +20,20 @@ def payee_in_degree(df: pd.DataFrame) -> pd.DataFrame:
 def select_degree_cap(degree: np.ndarray) -> dict:
     """차수 상한을 정한다. '차수 <= 상한' 인 노드만 공유 대상으로 쓴다. (H, H_S 공용)
 
-    차수가 d 인 노드는 자기를 공유하는 쌍을 d(d-1)/2 개 만든다. 그 쌍 수를 가중치로 해서
-    log(차수) 가 두 집단으로 갈리는 자리를 찾는다: 쌍이 몰려 있는 큰 노드들과 나머지.
-    차수 1 인 노드는 쌍을 만들지 않으므로(가중치 0) 계산에 들어가지 않는다.
-    가를 수 없으면(쌍을 만드는 차수가 한 가지뿐이면) 상한은 None.
+    가중치는 관계 1건이 1표다: 차수가 d 인 노드는 관계를 d 개 가지므로 d 표를 받는다.
+    즉 "관계 하나를 골랐을 때 그 끝에 있는 노드의 차수" 의 분포에서, log(차수) 가 두 집단으로
+    갈리는 자리를 찾는다: 보통의 노드와 허브.
+    가를 수 없으면(차수가 한 가지뿐이면) 상한은 None.
     """
     degree = np.asarray(degree, dtype=np.int64)
-    n_pairs = degree * (degree - 1) / 2.0
+    n_relations = degree.astype(np.float64)
+    n_pairs = degree * (degree - 1) / 2.0              # 그 노드를 공유하는 쌍의 수 (기록용)
 
-    if len(np.unique(degree[n_pairs > 0])) < 2:
-        return {"cap": None, "lower": None, "upper": None, "separability": None,
-                "n_nodes": len(degree), "n_above_cap": None, "pair_share_above_cap": None}
+    if len(np.unique(degree)) < 2:
+        return {"cap": None, "lower": None, "upper": None, "separability": None, "n_nodes": len(degree),
+                "n_above_cap": None, "relation_share_above_cap": None, "pair_share_above_cap": None}
 
-    split = otsu_split(split_by=degree, y=np.log(degree), weights=n_pairs)
+    split = otsu_split(split_by=degree, y=np.log(degree), weights=n_relations)
 
     # "차수 <= 상한" 이 같은 분할을 주는 정수 상한은 lower ... upper-1. 그 구간의 기하평균을 쓴다.
     smallest, largest = split["lower"], split["upper"] - 1
@@ -46,7 +47,8 @@ def select_degree_cap(degree: np.ndarray) -> dict:
         "separability": split["separability"],
         "n_nodes": len(degree),
         "n_above_cap": int(above.sum()),
-        "pair_share_above_cap": float(n_pairs[above].sum() / n_pairs.sum()),
+        "relation_share_above_cap": float(n_relations[above].sum() / n_relations.sum()),
+        "pair_share_above_cap": float(n_pairs[above].sum() / n_pairs.sum()) if n_pairs.sum() > 0 else 0.0,
     }
 
 
