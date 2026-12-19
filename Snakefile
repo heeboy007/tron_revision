@@ -87,7 +87,7 @@ rule STAGE1_E2_RDH_MENUNESS:
         mem_mb=1024
     input: 
         code="src/experiment/stage_1/e2_menuness/main.py",
-        config="configs/stage_1_rdh_thresholds/e2_frozen_config.json",
+        config="configs/stage_1_rdh_thresholds/e2_e3_frozen_config.json",
         data="data/pipeline/stage_0_dataset/w{window}/p2_lagged_prov_dur_count.parquet",
         menu="data/pipeline/stage_0_dataset/w{window}/e1_menu_selection_results.csv"
     output: 
@@ -96,6 +96,27 @@ rule STAGE1_E2_RDH_MENUNESS:
     shell:
         """
         python -m src.experiment.stage_1.e2_menuness.main \
+            --data {input.data} \
+            --menu {input.menu} \
+            --config {input.config} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule STAGE1_E3_RDH_FLASHNESS:
+    resources:
+        mem_mb=1024
+    input: 
+        code="src/experiment/stage_1/e3_flashness/main.py",
+        config="configs/stage_1_rdh_thresholds/e2_e3_frozen_config.json",
+        data="data/pipeline/stage_0_dataset/w{window}/p2_lagged_prov_dur_count.parquet",
+        menu="data/pipeline/stage_0_dataset/w{window}/e1_menu_selection_results.csv"
+    output: 
+        parquet="data/pipeline/stage_1_rdh_thresholds/w{window}/e3_flashness_by_provider.parquet",
+        summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e3_flashness_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_1.e3_flashness.main \
             --data {input.data} \
             --menu {input.menu} \
             --config {input.config} \
