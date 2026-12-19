@@ -32,6 +32,10 @@ rule all:
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e2_menuness_by_provider.parquet", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e2_menuness_summary.json", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e3_flashness_by_provider.parquet", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e3_flashness_summary.json", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS)
 
 rule STAGE0_P1_CACHE_DURATION_NORMAL:

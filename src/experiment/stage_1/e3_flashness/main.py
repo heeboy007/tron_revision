@@ -107,8 +107,8 @@ if __name__ == "__main__":
             **result,
             "min_delegations": min_delegations,
             "n_providers": len(table),
-            "n_defined": int(table["defined"].sum()),
-            "n_excluded_by_min_delegations": int((~table["defined"]).sum()),
+            "n_used_for_threshold": int(table["used_for_threshold"].sum()),
+            "n_below_min_delegations": int((~table["used_for_threshold"]).sum()), 
         }
         table.to_parquet(path=args.output, compression="zstd", engine="pyarrow")
 
