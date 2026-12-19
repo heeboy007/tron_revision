@@ -1,0 +1,7 @@
+{
+    "main_bucket_width": 1200,
+    "bucket_widths": [300, 600, 1200, 2400, 4800],
+    "chi_decimals": 12,
+    "min_buckets": 2,
+    "chi_threshold": 0.5
+}

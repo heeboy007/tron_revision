@@ -3,7 +3,8 @@ configfile:
     "config.json"
 wildcard_constraints:
     window=r"\d+",
-    menu_candidates=r"\d+"
+    menu_candidates=r"\d+",
+    bucket=r"\d+"
 
 def ceil_num(x):
     return -(-x // 1) if isinstance(x, float) else x
@@ -19,6 +20,10 @@ def calcualte_windows(is_lagged = False):
 STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS = calcualte_windows()
 STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS = calcualte_windows(is_lagged=True)
 
+import json
+with open("configs/stage_1_rdh_thresholds/e4_frozen_config.json") as f:
+    STAGE1_E4_BUCKET_WIDTHS = json.load(f)["bucket_widths"]
+
 rule all:
     input:
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p1_dur_cache.parquet", 
@@ -27,6 +32,8 @@ rule all:
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p2_lagged_prov_dur_count.parquet", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p3_usdt_transfers.parquet", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/e1_menu_selection_results.csv", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e2_menuness_by_provider.parquet", 
@@ -36,7 +43,11 @@ rule all:
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e3_flashness_by_provider.parquet", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e3_flashness_summary.json", 
-            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS)
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dnw}/e4_W{bucket}_chi_by_pair.parquet", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS, bucket=STAGE1_E4_BUCKET_WIDTHS),
+        expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dnw}/e4_W{bucket}_exclusivity_summary.json", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS, bucket=STAGE1_E4_BUCKET_WIDTHS)
 
 rule STAGE0_P1_CACHE_DURATION_NORMAL:
     resources:
@@ -86,6 +97,22 @@ rule STAGE0_P2_CACHE_BLOCK_HIST:
             --output {output}
         """
 
+rule STAGE0_P3_CACHE_USDT:
+    resources:
+        mem_mb=4096
+    input: 
+        config="configs/stage_0_dataset/p1_frozen_config.json",
+        code="src/pipeline/stage_0/sender/st0_p3_cache_usdt.py"
+    output: 
+        "data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.sender.st0_p3_cache_usdt \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output}
+        """
+
 rule STAGE1_E2_RDH_MENUNESS:
     resources:
         mem_mb=1024
@@ -123,6 +150,29 @@ rule STAGE1_E3_RDH_FLASHNESS:
         python -m src.experiment.stage_1.e3_flashness.main \
             --data {input.data} \
             --menu {input.menu} \
+            --config {input.config} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule STAGE1_E4_RDH_EXCLUSIVITY:
+    resources:
+        mem_mb=4096
+    input: 
+        code="src/experiment/stage_1/e4_exclusivity/main.py",
+        config="configs/stage_1_rdh_thresholds/e4_frozen_config.json",
+        window_config="configs/stage_0_dataset/p1_frozen_config.json",
+        data="data/pipeline/stage_0_dataset/w{window}/p1_dur_cache.parquet"
+    output: 
+        parquet="data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W{bucket}_chi_by_pair.parquet",
+        summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W{bucket}_exclusivity_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_1.e4_exclusivity.main \
+            --window {wildcards.window} \
+            --bucket-width {wildcards.bucket} \
+            --data {input.data} \
+            --window-config {input.window_config} \
             --config {input.config} \
             --output {output.parquet} \
             --summary {output.summary}
