@@ -47,7 +47,11 @@ rule all:
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dnw}/e4_W{bucket}_chi_by_pair.parquet", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS, bucket=STAGE1_E4_BUCKET_WIDTHS),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dnw}/e4_W{bucket}_exclusivity_summary.json", 
-            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS, bucket=STAGE1_E4_BUCKET_WIDTHS)
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS, bucket=STAGE1_E4_BUCKET_WIDTHS),
+        expand("data/pipeline/stage_3_lp_features/w{st0_p1_dnw}/e6_in_degree_by_payee.parquet", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
+        expand("data/pipeline/stage_3_lp_features/w{st0_p1_dnw}/e6_hub_cap_summary.json", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS)
 
 rule STAGE0_P1_CACHE_DURATION_NORMAL:
     resources:
@@ -174,6 +178,23 @@ rule STAGE1_E4_RDH_EXCLUSIVITY:
             --data {input.data} \
             --window-config {input.window_config} \
             --config {input.config} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule STAGE3_E6_HUB_CAP:
+    resources:
+        mem_mb=4096
+    input: 
+        code="src/experiment/stage_3/e6_hubs/main.py",
+        data="data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"
+    output: 
+        parquet="data/pipeline/stage_3_lp_features/w{window}/e6_in_degree_by_payee.parquet",
+        summary="data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e6_hubs.main \
+            --data {input.data} \
             --output {output.parquet} \
             --summary {output.summary}
         """
