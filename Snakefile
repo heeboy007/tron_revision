@@ -34,8 +34,6 @@ rule all:
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p3_usdt_transfers.parquet", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
-        expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p4_cache_interval.parquet", 
-            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p6_signer_relations.parquet", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p6_window_delegation_counts.parquet", 
@@ -127,22 +125,6 @@ rule STAGE0_P3_CACHE_USDT:
             --output {output}
         """
 
-rule STAGE0_P4_CACHE_INTERVAL:
-    resources:
-        mem_mb=4096
-    input: 
-        config="configs/stage_0_dataset/p1_frozen_config.json",
-        code="src/pipeline/stage_0/sponsor/st0_p4_cache_interval.py"
-    output: 
-        "data/pipeline/stage_0_dataset/w{window}/p4_cache_interval.parquet"
-    shell:
-        """
-        python -m src.pipeline.stage_0.sponsor.st0_p4_cache_interval \
-            --window {wildcards.window} \
-            --config {input.config} \
-            --output {output}
-        """
-
 rule STAGE0_P6_CACHE_SIGNER:
     resources:
         mem_mb=2048
@@ -159,6 +141,23 @@ rule STAGE0_P6_CACHE_SIGNER:
             --config {input.config} \
             --output {output.relations} \
             --counts {output.counts}
+        """
+
+rule STAGE0_E1_MENU_SELECTION:
+    resources:
+        mem_mb=4096
+    input: 
+        code="src/experiment/stage_0/e1_menu_selection_process/main.py",
+        config="configs/stage_0_dataset/e1_frozen_config.json",
+        data="data/pipeline/stage_0_dataset/w{window}/p2_lagged_prov_dur_count.parquet"
+    output: 
+        "data/pipeline/stage_0_dataset/w{window}/e1_menu_selection_results.csv",
+    shell:
+        """
+        python -m src.experiment.stage_0.e1_menu_selection_process.main \
+            --data {input.data} \
+            --config {input.config} \
+            --output {output}
         """
 
 rule STAGE1_E2_RDH_MENUNESS:

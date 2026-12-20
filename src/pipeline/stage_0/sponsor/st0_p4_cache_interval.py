@@ -50,13 +50,13 @@ def cache_intervals(
 
     print(f"[stage_0] Delegation intervals overlapping {start} ~ {end} (pairing from {c_start})")
 
-    # db_query 는 범위의 양 끝을 포함해서 읽으므로 끝은 last 로 준다
+    # db_query 의 범위는 끝 블록을 포함하지 않는다
     ev = filtered_delegation(con,
             warmup_start=c_start,
-            warmup_end=last,
+            warmup_end=end,
             group_start=c_start,
-            group_end=last,
-            cutoff=last)
+            group_end=end,
+            cutoff=end)
 
     d_idx, u_bn, _ = pair_fifo_arrays(**ev, start_bn=c_start, end_bn=end)
     reclaimed = u_bn >= 0
