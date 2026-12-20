@@ -22,7 +22,9 @@ STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS = calcualte_windows(is_lagged=True)
 
 import json
 with open("configs/stage_1_rdh_thresholds/e4_frozen_config.json") as f:
-    STAGE1_E4_BUCKET_WIDTHS = json.load(f)["bucket_widths"]
+    _e4_config = json.load(f)
+    STAGE1_E4_BUCKET_WIDTHS = _e4_config["bucket_widths"]
+    STAGE1_E4_MAIN_BUCKET_WIDTH = _e4_config["main_bucket_width"]
 
 rule all:
     input:
@@ -59,7 +61,18 @@ rule all:
         expand("data/pipeline/stage_3_lp_features/w{st0_p1_dnw}/e6_in_degree_by_payee.parquet", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_3_lp_features/w{st0_p1_dnw}/e6_hub_cap_summary.json", 
-            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS)
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
+        "data/pipeline/stage_0_dataset/initial_balance/p7_initial_balance.parquet",
+        expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p8_standing_pairs.parquet", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_2_rdh_f3/w{st0_p1_dlw}/p1_rdh_pairs.parquet", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_2_rdh_f3/w{st0_p1_dlw}/p1_rdh_pairs_summary.json", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_2_rdh_f3/w{st0_p1_dlw}/p2_sdh_pairs.parquet", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_2_rdh_f3/w{st0_p1_dlw}/p2_sdh_pairs_summary.json", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS)
 
 rule STAGE0_P1_CACHE_DURATION_NORMAL:
     resources:
@@ -141,6 +154,40 @@ rule STAGE0_P6_CACHE_SIGNER:
             --config {input.config} \
             --output {output.relations} \
             --counts {output.counts}
+        """
+
+rule STAGE0_P7_INITIAL_BALANCE:
+    resources:
+        mem_mb=6144
+    input: 
+        config="configs/stage_0_dataset/p1_frozen_config.json",
+        code="src/pipeline/stage_0/sponsor/st0_p7_initial_balance.py"
+    output: 
+        "data/pipeline/stage_0_dataset/initial_balance/p7_initial_balance.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.sponsor.st0_p7_initial_balance \
+            --config {input.config} \
+            --output {output}
+        """
+
+rule STAGE0_P8_CACHE_STANDING:
+    resources:
+        mem_mb=4096
+    input: 
+        config="configs/stage_0_dataset/p1_frozen_config.json",
+        code="src/pipeline/stage_0/sponsor/st0_p8_cache_standing.py",
+        code_balance="src/pipeline/stage_0/sponsor/st0_p7_initial_balance.py",
+        initial="data/pipeline/stage_0_dataset/initial_balance/p7_initial_balance.parquet"
+    output: 
+        "data/pipeline/stage_0_dataset/w{window}/p8_standing_pairs.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.sponsor.st0_p8_cache_standing \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --initial {input.initial} \
+            --output {output}
         """
 
 rule STAGE0_E1_MENU_SELECTION:
@@ -257,6 +304,65 @@ rule STAGE3_E6_HUB_CAP:
         """
         python -m src.experiment.stage_3.e6_hubs.main \
             --data {input.data} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule STAGE2_P1_RDH_PAIRS:
+    resources:
+        mem_mb=2048
+    input: 
+        code="src/pipeline/stage_2/st2_p1_rdh_pairs.py",
+        pairs=expand("data/pipeline/stage_1_rdh_thresholds/w{{window}}/e4_W{bucket}_chi_by_pair.parquet", bucket=STAGE1_E4_MAIN_BUCKET_WIDTH),
+        menu="data/pipeline/stage_1_rdh_thresholds/w{window}/e2_menuness_by_provider.parquet",
+        menu_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e2_menuness_summary.json",
+        flash="data/pipeline/stage_1_rdh_thresholds/w{window}/e3_flashness_by_provider.parquet",
+        flash_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e3_flashness_summary.json",
+        controller="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_size_by_provider.parquet",
+        controller_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_controller_summary.json"
+    output: 
+        parquet="data/pipeline/stage_2_rdh_f3/w{window}/p1_rdh_pairs.parquet",
+        summary="data/pipeline/stage_2_rdh_f3/w{window}/p1_rdh_pairs_summary.json"
+    shell:
+        """
+        python -m src.pipeline.stage_2.st2_p1_rdh_pairs \
+            --pairs {input.pairs} \
+            --menu {input.menu} \
+            --menu-summary {input.menu_summary} \
+            --flash {input.flash} \
+            --flash-summary {input.flash_summary} \
+            --controller {input.controller} \
+            --controller-summary {input.controller_summary} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule STAGE2_P2_SDH_PAIRS:
+    resources:
+        mem_mb=2048
+    input: 
+        code="src/pipeline/stage_2/st2_p2_sdh_pairs.py",
+        code_filter="src/pipeline/stage_2/st2_p1_rdh_pairs.py",
+        standing="data/pipeline/stage_0_dataset/w{window}/p8_standing_pairs.parquet",
+        menu="data/pipeline/stage_1_rdh_thresholds/w{window}/e2_menuness_by_provider.parquet",
+        menu_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e2_menuness_summary.json",
+        flash="data/pipeline/stage_1_rdh_thresholds/w{window}/e3_flashness_by_provider.parquet",
+        flash_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e3_flashness_summary.json",
+        controller="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_size_by_provider.parquet",
+        controller_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_controller_summary.json"
+    output: 
+        parquet="data/pipeline/stage_2_rdh_f3/w{window}/p2_sdh_pairs.parquet",
+        summary="data/pipeline/stage_2_rdh_f3/w{window}/p2_sdh_pairs_summary.json"
+    shell:
+        """
+        python -m src.pipeline.stage_2.st2_p2_sdh_pairs \
+            --standing {input.standing} \
+            --menu {input.menu} \
+            --menu-summary {input.menu_summary} \
+            --flash {input.flash} \
+            --flash-summary {input.flash_summary} \
+            --controller {input.controller} \
+            --controller-summary {input.controller_summary} \
             --output {output.parquet} \
             --summary {output.summary}
         """
