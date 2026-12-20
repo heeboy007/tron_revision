@@ -25,7 +25,7 @@ def mark_overlapped(intervals: pd.DataFrame) -> pd.Series:
     latest_end_before = ordered.groupby("dst")["end_bn"].cummax().shift().where(same_dst_as_prev)
     next_start = ordered["start_bn"].shift(-1).where(same_dst_as_next)
 
-    overlapped = (ordered["start_bn"] <= latest_end_before) | (next_start <= ordered["end_bn"])
+    overlapped = (ordered["start_bn"] < latest_end_before) | (next_start < ordered["end_bn"])
     return overlapped.reindex(intervals.index)
 
 def cache_intervals(
@@ -38,7 +38,8 @@ def cache_intervals(
 
     warm-up 시작부터 창 끝까지의 위임을 FIFO pairing 하고, 창과 한 블록이라도 겹치는 구간만 남긴다.
     창 끝까지 회수되지 않은 위임은 창의 마지막 블록까지 열려 있는 것으로 본다.
-    반환 : src (제공자), dst (수령자), start_bn, end_bn (양 끝 포함), reclaimed, overlapped
+    반환 : src (제공자), dst (수령자), start_bn, end_bn (양 끝 포함), reclaimed,
+           overlapped (전체 구간끼리 따진 겹침), overlapped_reclaimed (회수된 구간끼리만 따진 겹침)
     """
     assert con is not None
 
@@ -71,7 +72,12 @@ def cache_intervals(
 
     # 창이 시작하기 전에 끝난 구간은 버린다
     intervals = intervals[intervals["end_bn"] >= start].reset_index(drop=True)
+
+    # 겹침 두 가지: 전체 구간끼리 / 회수된 구간끼리만
     intervals["overlapped"] = mark_overlapped(intervals)
+    reclaimed_only = intervals[intervals["reclaimed"]]
+    intervals["overlapped_reclaimed"] = False            # 회수가 없는 구간은 엄격한 정의에서 쓰지 않으므로 False 로 둔다
+    intervals.loc[reclaimed_only.index, "overlapped_reclaimed"] = mark_overlapped(reclaimed_only)
     return intervals
 
 if __name__ == "__main__":

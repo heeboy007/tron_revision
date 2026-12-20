@@ -36,6 +36,10 @@ rule all:
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p4_cache_interval.parquet", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
+        expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p6_signer_relations.parquet", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
+        expand("data/pipeline/stage_0_dataset/w{st0_p1_dnw}/p6_window_delegation_counts.parquet", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/e1_menu_selection_results.csv", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e2_menuness_by_provider.parquet", 
@@ -50,6 +54,10 @@ rule all:
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS, bucket=STAGE1_E4_BUCKET_WIDTHS),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dnw}/e4_W{bucket}_exclusivity_summary.json", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS, bucket=STAGE1_E4_BUCKET_WIDTHS),
+        expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dnw}/e5_size_by_provider.parquet", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
+        expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dnw}/e5_controller_summary.json", 
+            st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_3_lp_features/w{st0_p1_dnw}/e6_in_degree_by_payee.parquet", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_3_lp_features/w{st0_p1_dnw}/e6_hub_cap_summary.json", 
@@ -135,6 +143,24 @@ rule STAGE0_P4_CACHE_INTERVAL:
             --output {output}
         """
 
+rule STAGE0_P6_CACHE_SIGNER:
+    resources:
+        mem_mb=2048
+    input: 
+        config="configs/stage_0_dataset/p1_frozen_config.json",
+        code="src/pipeline/stage_0/controller/st0_p6_cache_signer.py"
+    output: 
+        relations="data/pipeline/stage_0_dataset/w{window}/p6_signer_relations.parquet",
+        counts="data/pipeline/stage_0_dataset/w{window}/p6_window_delegation_counts.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.controller.st0_p6_cache_signer \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output.relations} \
+            --counts {output.counts}
+        """
+
 rule STAGE1_E2_RDH_MENUNESS:
     resources:
         mem_mb=1024
@@ -196,6 +222,25 @@ rule STAGE1_E4_RDH_EXCLUSIVITY:
             --data {input.data} \
             --window-config {input.window_config} \
             --config {input.config} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule STAGE1_E5_RDH_CONTROLLER:
+    resources:
+        mem_mb=1024
+    input: 
+        code="src/experiment/stage_1/e5_controller/main.py",
+        data="data/pipeline/stage_0_dataset/w{window}/p6_signer_relations.parquet",
+        counts="data/pipeline/stage_0_dataset/w{window}/p6_window_delegation_counts.parquet"
+    output: 
+        parquet="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_size_by_provider.parquet",
+        summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_controller_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_1.e5_controller.main \
+            --data {input.data} \
+            --counts {input.counts} \
             --output {output.parquet} \
             --summary {output.summary}
         """
