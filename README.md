@@ -29,7 +29,9 @@ A window is 200,000 blocks. Development windows are 303–330 and confirmation w
 
 The pipeline reads one DuckDB database with three tables: `resource_tx`, `resource_tx_multisig` and `usdt_tx`. The replication data are published as parquet files:
 
-- Replication data (record 2a): **DOI to be added**
+- Replication data (record 2a): https://doi.org/10.5281/zenodo.25473253
+- Account identifier mapping (record 2b, restricted access): https://doi.org/10.5281/zenodo.25474253
+- This code (archived): https://doi.org/10.5281/zenodo.25472818
 
 `documents/replica_2a_README.md` describes the tables, columns, ranges and the one transformation applied to the data (transaction identifiers). Accounts are integer identifiers; the mapping to real addresses is a separate, restricted record (2b).
 

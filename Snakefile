@@ -78,11 +78,13 @@ def stage3_e7_history(pattern):
 def stage3_e7_next(pattern):
     return lambda wildcards: pattern.format(window=int(wildcards.window) + 1)
 
-# TRX 이체 (p9, e6 의 TRX 판, e11). trx_tx 에 들어 있는 마지막 창까지만 돈다: config.json 의 trx_end_window_no (없으면 개발 창의 끝).
-# rule all 에는 넣지 않았다. `snakemake trx` 로 돌린다.
+# TRX 이체와 계정 생성 기록을 쓰는 단계 (p9, p10, TRX 판 e6, e11, e12, e13).
+# trx_tx 에 들어 있는 마지막 창까지만 돈다: config.json 의 trx_end_window_no (없으면 개발 창의 끝).
 TRX_END_WINDOW = config.get("trx_end_window_no", DEV_END_WINDOW)
 STAGE0_P9_TRX_WINDOWS = [w for w in STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS if w <= TRX_END_WINDOW]
 STAGE3_E11_WINDOWS = [w for w in STAGE3_E7_WINDOWS if w + 1 <= TRX_END_WINDOW]
+STAGE3_E11_DEV_WINDOWS = [w for w in STAGE3_E11_WINDOWS if w < DEV_END_WINDOW]          # 다음 창도 개발 창이어야 한다
+STAGE3_E11_CONFIRM_WINDOWS = [w for w in STAGE3_E11_WINDOWS if w > DEV_END_WINDOW]
 
 rule all:
     input:
@@ -137,8 +139,15 @@ rule all:
             st3_e7_w=STAGE3_E7_WINDOWS, heuristic=["rdh", "sdh"]),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e8_exclusivity_axes_summary.json", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=STAGE0_P9_TRX_WINDOWS),
+        expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap_summary.json",
+            w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
+        expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json",
+            w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
         "paper/numbers.tex",
         ["paper/numbers_confirm.tex"] if [w for w in STAGE3_E7_WINDOWS if w > DEV_END_WINDOW] else [],
+        ["paper/numbers_two_layer.tex"] if STAGE3_E11_DEV_WINDOWS else [],
+        ["paper/numbers_two_layer_confirm.tex"] if STAGE3_E11_CONFIRM_WINDOWS else [],
         "paper/tables.tex",
         expand("paper/figures/{name}.pdf", name=["f1_durations", "f2_axes", "f3_thresholds", "f4_overlap"])
 
@@ -515,14 +524,6 @@ rule STAGE3_E9_OVERLAP_BY_GROUP:
             --summary {output.summary}
         """
 
-rule trx:
-    input:
-        expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=STAGE0_P9_TRX_WINDOWS),
-        expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap_summary.json",
-            w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
-        expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json",
-            w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"])
-
 rule STAGE0_P9_CACHE_TRX:
     resources:
         mem_mb=6144
@@ -757,6 +758,63 @@ if PAPER_CONFIRM_OVERLAP_WINDOWS:
                 --output {output}
             """
 
+
+# 두 전송 계층(USDT, TRX)의 겹침, 두 걸음 경로, 생성 기록의 숫자 (e11, e12, e13). 개발 창은 Tl, 확인 창은 CfTl 로 시작하는 매크로.
+if STAGE3_E11_DEV_WINDOWS:
+    rule PAPER_NUMBERS_TWO_LAYER:
+        resources:
+            mem_mb=4096
+        input: 
+            code="src/paper/make_numbers_two_layer.py",
+            numbers_code="src/paper/make_numbers.py",
+            e11=expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e12=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e12_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e6_trx=expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1)),
+            e13=expand("data/pipeline/stage_3_lp_features/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1), layer=["usdt", "trx"])
+        output: 
+            "paper/numbers_two_layer.tex"
+        params:
+            first=STAGE3_E11_DEV_WINDOWS[0],
+            last=STAGE3_E11_DEV_WINDOWS[-1],
+            history=STAGE3_E7_HISTORY_WINDOWS
+        shell:
+            """
+            python -m src.paper.make_numbers_two_layer \
+                --data-root data/pipeline \
+                --windows {params.first} {params.last} \
+                --history-windows {params.history} \
+                --prefix Tl \
+                --output {output}
+            """
+
+if STAGE3_E11_CONFIRM_WINDOWS:
+    rule PAPER_NUMBERS_TWO_LAYER_CONFIRM:
+        resources:
+            mem_mb=4096
+        input: 
+            code="src/paper/make_numbers_two_layer.py",
+            numbers_code="src/paper/make_numbers.py",
+            e11=expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e12=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e12_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e6_trx=expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1)),
+            e13=expand("data/pipeline/stage_3_lp_features/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1), layer=["usdt", "trx"])
+        output: 
+            "paper/numbers_two_layer_confirm.tex"
+        params:
+            first=STAGE3_E11_CONFIRM_WINDOWS[0],
+            last=STAGE3_E11_CONFIRM_WINDOWS[-1],
+            history=STAGE3_E7_HISTORY_WINDOWS
+        shell:
+            """
+            python -m src.paper.make_numbers_two_layer \
+                --data-root data/pipeline \
+                --windows {params.first} {params.last} \
+                --history-windows {params.history} \
+                --prefix CfTl \
+                --output {output}
+            """
 
 # 부록·보충자료 표의 행
 rule PAPER_TABLES:
