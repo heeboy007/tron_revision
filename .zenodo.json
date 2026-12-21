@@ -3,10 +3,28 @@
     "upload_type": "software",
     "description": "Pipeline and manuscript source for the paper \"Resource Delegation as a Forensic Signal in TRON: Market Characterization and Overlap With Transfer History\". From the delegation and USDT transfer records of the public TRON blockchain (blocks 49,000,000-85,000,000) the pipeline computes, per 200,000-block window, the thresholds and separabilities of the ENERGY delegation market, the pairs of the Repeated Delegation Heuristic (RDH) and the Standing Delegation Heuristic (SDH), and their overlap with the USDT transfer layer against controls, and writes every number, table and figure that the manuscript reads. Run instructions are in the README. The replication data are a separate record.",
     "creators": [
-        {"name": "Kim, Huisu", "affiliation": "Hongik University", "orcid": "0009-0006-2608-1349"},
-        {"name": "Song, Ha Yoon", "affiliation": "Hongik University", "orcid": "0000-0002-4934-5072"}
+        {
+            "name": "Kim, Huisu",
+            "affiliation": "Hongik University",
+            "orcid": "0009-0006-2608-1349"
+        },
+        {
+            "name": "Cho, Kyuhyeong",
+            "affiliation": "Hongik University"
+        },
+        {
+            "name": "Song, Ha Yoon",
+            "affiliation": "Hongik University",
+            "orcid": "0000-0002-4934-5072"
+        }
     ],
     "license": "BSD-3-Clause",
-    "keywords": ["TRON", "resource delegation", "fee sponsorship", "blockchain forensics", "stablecoin"],
+    "keywords": [
+        "TRON",
+        "resource delegation",
+        "fee sponsorship",
+        "blockchain forensics",
+        "stablecoin"
+    ],
     "access_right": "open"
 }
