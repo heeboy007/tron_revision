@@ -12,7 +12,9 @@ All rows are on-chain records of the public TRON blockchain, parsed from a Fulln
 | `usdt_tx/` | 122 | 1,838,681,889 | 60,600,000–84,999,999 (windows 303–424) |
 | `resource_tx_multisig/` | 1 | 31,150 | same range as `resource_tx` |
 
-One file covers 200,000 blocks; the number in a file name is its first block. Total size: about 37 GB (zstd parquet).
+One parquet file covers 200,000 blocks; the number in a file name is its first block. Total size: about 40 GB (zstd parquet).
+
+The parquet files are packed in uncompressed tar archives (`resource_tx_part1of4.tar` … , `usdt_tx_part1of3.tar` … , `resource_tx_multisig.tar`). Extract every archive into the same directory to get the three folders above, then run `src/replica/load.py` of the code record on that directory. `SHA256SUMS` lists the checksums of the archives.
 
 ## Tables
 

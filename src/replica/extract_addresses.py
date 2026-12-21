@@ -13,10 +13,11 @@ if __name__ == "__main__":
     parser.add_argument("--db", type=Path, help="tron.db (read only)")
     parser.add_argument("-i", "--input", type=Path, help="directory written by extract.py (2a parquet)")
     parser.add_argument("--temp", type=Path, help="DuckDB spill directory")
+    parser.add_argument("--memory-limit", default="16GB", help="DuckDB memory limit")
     parser.add_argument("-o", "--output", type=Path, help="output parquet")
     args = parser.parse_args()
 
-    con = get_duckdb_connection(args.db, memory_limit="16GB", threads=4, temp_directory=args.temp)
+    con = get_duckdb_connection(args.db, memory_limit=args.memory_limit, threads=4, temp_directory=args.temp)
     resource = f"read_parquet('{args.input}/resource_tx/*.parquet')"
     multisig = f"read_parquet('{args.input}/resource_tx_multisig/*.parquet')"
     usdt = f"read_parquet('{args.input}/usdt_tx/*.parquet')"
@@ -32,13 +33,21 @@ if __name__ == "__main__":
     n_ids = con.execute("SELECT count(*) FROM ids").fetchone()[0]
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    partial = args.output.with_name(args.output.name + ".partial")
     con.execute(f"""
         COPY (
             SELECT a.address_id, a.true_address
             FROM address_identity a SEMI JOIN ids ON a.address_id = ids.address_id
             ORDER BY a.address_id
-        ) TO '{args.output}' (FORMAT parquet, COMPRESSION zstd)
+        ) TO '{partial}' (FORMAT parquet, COMPRESSION zstd)
     """)
-    n_rows = con.execute(f"SELECT count(*) FROM read_parquet('{args.output}')").fetchone()[0]
-    print(f"{n_ids:,} ids in 2a, {n_rows:,} found in address_identity -> {args.output}")
+    n_rows, n_distinct, n_null = con.execute(f"""
+        SELECT count(*), count(DISTINCT address_id), count(*) FILTER (WHERE true_address IS NULL OR octet_length(true_address) <> 20)
+        FROM read_parquet('{partial}')
+    """).fetchone()
+    print(f"{n_ids:,} ids in 2a, {n_rows:,} found in address_identity")
     assert n_rows == n_ids, "2a 에 있는 id 가운데 address_identity 에 없는 것이 있다"
+    assert n_distinct == n_rows, "address_identity 에 같은 id 가 두 번 있다"
+    assert n_null == 0, "20바이트가 아닌 주소가 있다"
+    partial.rename(args.output)
+    print(f"-> {args.output}")

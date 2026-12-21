@@ -38,7 +38,8 @@ The pipeline reads one DuckDB database with three tables: `resource_tx`, `resour
 ```sh
 uv sync
 
-# 1. Put the downloaded parquet folders under data/replica/parquet/ and make the database.
+# 1. Extract every downloaded tar archive into data/replica/parquet/ (this gives resource_tx/, resource_tx_multisig/
+#    and usdt_tx/) and make the database.
 #    --as-views reads the parquet files in place (a few KB); without it the rows are copied (about 80 GB).
 uv run python -m src.replica.load -i data/replica/parquet -o data/replica/replica.duckdb --as-views
 
