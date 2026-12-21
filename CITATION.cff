@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "Code for 'Resource Delegation as a Forensic Signal in TRON: Market Characterization and Overlap With Transfer History'"
+type: software
+license: BSD-3-Clause
+authors:
+  - family-names: Kim
+    given-names: Huisu
+    affiliation: Hongik University
+    orcid: "https://orcid.org/0009-0006-2608-1349"
+  - family-names: Song
+    given-names: Ha Yoon
+    affiliation: Hongik University
+    orcid: "https://orcid.org/0000-0002-4934-5072"
+preferred-citation:
+  type: article
+  title: "Resource Delegation as a Forensic Signal in TRON: Market Characterization and Overlap With Transfer History"
+  authors:
+    - family-names: Kim
+      given-names: Huisu
+    - family-names: Song
+      given-names: Ha Yoon
+  status: submitted

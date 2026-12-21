@@ -24,7 +24,8 @@ temp
 peer
 
 # latex
-*.aux, 
-*.bbl, 
-*.blg, 
+*.aux
+*.bbl
+*.blg
 *.log
+*.out
