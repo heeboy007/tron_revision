@@ -4,7 +4,8 @@ configfile:
 wildcard_constraints:
     window=r"\d+",
     menu_candidates=r"\d+",
-    bucket=r"\d+"
+    bucket=r"\d+",
+    heuristic=r"rdh|sdh"
 
 def ceil_num(x):
     return -(-x // 1) if isinstance(x, float) else x
@@ -17,14 +18,64 @@ def calcualte_windows(is_lagged = False):
     end = config["dev_end_window_no"] + 1
     return [*range(start, end)]
 
-STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS = calcualte_windows()
-STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS = calcualte_windows(is_lagged=True)
-
 import json
+
+# ---- 개발 창과 확인 창 ----
+# 창 범위는 전부 config.json 에서 읽는다: 개발 창은 dev_*, 확인 창은 confirm_*.
+DEV_END_WINDOW = config["dev_end_window_no"]
+CONFIRM_WINDOWS = [*range(config["confirm_start_window_no"], config["confirm_end_window_no"] + 1)]
+assert config["confirm_start_window_no"] == DEV_END_WINDOW + 1, "확인 창은 개발 창 바로 다음 창에서 시작해야 한다"
+
+# stage 0 스크립트는 --config 로 받은 파일(p1_frozen_config.json)의 창 범위 밖의 창을 거부한다 (check_window.py).
+# 그 파일을 고치면 개발 창 전체가 다시 계산되므로 그대로 두고, 확인 창에는 사본(p1_confirm_config.json)을 넘긴다.
+# 사본은 dev_end_window_no 만 확인 창의 끝으로 바꾼 것이고, 나머지는 원본과 같아야 한다.
+# 특히 dev_start_window_no 는 바꾸면 안 된다: 유지 위임(p8)이 그 창의 첫 블록을 "초기 잔액(p7)의 기준 블록"으로 쓴다.
+STAGE0_WINDOW_CONFIG_DEV = "configs/stage_0_dataset/p1_frozen_config.json"
+STAGE0_WINDOW_CONFIG_CONFIRM = "configs/stage_0_dataset/p1_confirm_config.json"
+with open(STAGE0_WINDOW_CONFIG_DEV) as f:
+    _dev_window_config = json.load(f)
+with open(STAGE0_WINDOW_CONFIG_CONFIRM) as f:
+    _confirm_window_config = json.load(f)
+assert _confirm_window_config == {**_dev_window_config, "dev_end_window_no": config["confirm_end_window_no"]}, \
+    "p1_confirm_config.json 은 p1_frozen_config.json 에서 dev_end_window_no 만 config.json 의 confirm_end_window_no 로 바꾼 것이어야 한다"
+
+def stage0_window_config(wildcards):
+    """개발 창이면 개발 창용 설정 파일, 확인 창이면 확인 창용 설정 파일."""
+    if int(wildcards.window) <= DEV_END_WINDOW:
+        return STAGE0_WINDOW_CONFIG_DEV
+    return STAGE0_WINDOW_CONFIG_CONFIRM
+
+STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS = calcualte_windows() + CONFIRM_WINDOWS
+STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS = calcualte_windows(is_lagged=True) + CONFIRM_WINDOWS
+
 with open("configs/stage_1_rdh_thresholds/e4_frozen_config.json") as f:
     _e4_config = json.load(f)
     STAGE1_E4_BUCKET_WIDTHS = _e4_config["bucket_widths"]
     STAGE1_E4_MAIN_BUCKET_WIDTH = _e4_config["main_bucket_width"]
+
+with open("configs/stage_3_lp_features/e7_frozen_config.json") as f:
+    STAGE3_E7_HISTORY_WINDOWS = json.load(f)["history_windows"]
+
+# e7 은 이력 창(관찰 창 포함 history_windows 개)과 다음 창이 모두 있어야 한다
+STAGE3_E7_WINDOWS = STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS[STAGE3_E7_HISTORY_WINDOWS - 1:-1]
+STAGE3_E7_PAIRS = {
+    "rdh": "data/pipeline/stage_2_heuristic_component/w{window}/p1_rdh_pairs.parquet",
+    "sdh": "data/pipeline/stage_2_heuristic_component/w{window}/p2_sdh_pairs.parquet",
+}
+STAGE3_E7_POOL = {
+    "rdh": "data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W" + str(STAGE1_E4_MAIN_BUCKET_WIDTH) + "_chi_by_pair.parquet",
+    "sdh": "data/pipeline/stage_0_dataset/w{window}/p8_standing_pairs.parquet",
+}
+
+def stage3_e7_history(pattern):
+    """관찰 창까지의 이력 창들(오래된 것부터)의 파일 목록을 돌려주는 input 함수"""
+    def files(wildcards):
+        k = int(wildcards.window)
+        return [pattern.format(window=w) for w in range(k - STAGE3_E7_HISTORY_WINDOWS + 1, k + 1)]
+    return files
+
+def stage3_e7_next(pattern):
+    return lambda wildcards: pattern.format(window=int(wildcards.window) + 1)
 
 rule all:
     input:
@@ -65,20 +116,30 @@ rule all:
         "data/pipeline/stage_0_dataset/initial_balance/p7_initial_balance.parquet",
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p8_standing_pairs.parquet", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
-        expand("data/pipeline/stage_2_rdh_f3/w{st0_p1_dlw}/p1_rdh_pairs.parquet", 
+        expand("data/pipeline/stage_2_heuristic_component/w{st0_p1_dlw}/p1_rdh_pairs.parquet", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
-        expand("data/pipeline/stage_2_rdh_f3/w{st0_p1_dlw}/p1_rdh_pairs_summary.json", 
+        expand("data/pipeline/stage_2_heuristic_component/w{st0_p1_dlw}/p1_rdh_pairs_summary.json", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
-        expand("data/pipeline/stage_2_rdh_f3/w{st0_p1_dlw}/p2_sdh_pairs.parquet", 
+        expand("data/pipeline/stage_2_heuristic_component/w{st0_p1_dlw}/p2_sdh_pairs.parquet", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
-        expand("data/pipeline/stage_2_rdh_f3/w{st0_p1_dlw}/p2_sdh_pairs_summary.json", 
-            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS)
+        expand("data/pipeline/stage_2_heuristic_component/w{st0_p1_dlw}/p2_sdh_pairs_summary.json", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        expand("data/pipeline/stage_3_lp_features/w{st3_e7_w}/e7_{heuristic}_transfer_overlap.parquet", 
+            st3_e7_w=STAGE3_E7_WINDOWS, heuristic=["rdh", "sdh"]),
+        expand("data/pipeline/stage_3_lp_features/w{st3_e7_w}/e7_{heuristic}_transfer_overlap_summary.json", 
+            st3_e7_w=STAGE3_E7_WINDOWS, heuristic=["rdh", "sdh"]),
+        expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e8_exclusivity_axes_summary.json", 
+            st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
+        "paper/numbers.tex",
+        ["paper/numbers_confirm.tex"] if [w for w in STAGE3_E7_WINDOWS if w > DEV_END_WINDOW] else [],
+        "paper/tables.tex",
+        expand("paper/figures/{name}.pdf", name=["f1_durations", "f2_axes", "f3_thresholds", "f4_overlap"])
 
 rule STAGE0_P1_CACHE_DURATION_NORMAL:
     resources:
         mem_mb=4096
     input: 
-        config="configs/stage_0_dataset/p1_frozen_config.json",
+        config=stage0_window_config,
         code="src/pipeline/stage_0/provider/st0_p1_cache_duration.py"
     output: 
         "data/pipeline/stage_0_dataset/w{window}/p1_dur_cache.parquet",
@@ -94,7 +155,7 @@ rule STAGE0_P1_CACHE_DURATION_LAGGED:
     resources:
         mem_mb=4096
     input: 
-        config="configs/stage_0_dataset/p1_frozen_config.json",
+        config=stage0_window_config,
         code="src/pipeline/stage_0/provider/st0_p1_cache_duration.py"
     output: 
         "data/pipeline/stage_0_dataset/w{window}/p1_dur_cache_lagged.parquet"
@@ -126,7 +187,7 @@ rule STAGE0_P3_CACHE_USDT:
     resources:
         mem_mb=4096
     input: 
-        config="configs/stage_0_dataset/p1_frozen_config.json",
+        config=stage0_window_config,
         code="src/pipeline/stage_0/sender/st0_p3_cache_usdt.py"
     output: 
         "data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"
@@ -138,11 +199,11 @@ rule STAGE0_P3_CACHE_USDT:
             --output {output}
         """
 
-rule STAGE0_P6_CACHE_SIGNER:
+rule STAGE0_P6_CACHE_SIGNER_DEV:
     resources:
         mem_mb=2048
     input: 
-        config="configs/stage_0_dataset/p1_frozen_config.json",
+        config=stage0_window_config,
         code="src/pipeline/stage_0/controller/st0_p6_cache_signer.py"
     output: 
         relations="data/pipeline/stage_0_dataset/w{window}/p6_signer_relations.parquet",
@@ -173,9 +234,9 @@ rule STAGE0_P7_INITIAL_BALANCE:
 
 rule STAGE0_P8_CACHE_STANDING:
     resources:
-        mem_mb=4096
+        mem_mb=8192
     input: 
-        config="configs/stage_0_dataset/p1_frozen_config.json",
+        config=stage0_window_config,
         code="src/pipeline/stage_0/sponsor/st0_p8_cache_standing.py",
         code_balance="src/pipeline/stage_0/sponsor/st0_p7_initial_balance.py",
         initial="data/pipeline/stage_0_dataset/initial_balance/p7_initial_balance.parquet"
@@ -255,7 +316,7 @@ rule STAGE1_E4_RDH_EXCLUSIVITY:
     input: 
         code="src/experiment/stage_1/e4_exclusivity/main.py",
         config="configs/stage_1_rdh_thresholds/e4_frozen_config.json",
-        window_config="configs/stage_0_dataset/p1_frozen_config.json",
+        window_config=stage0_window_config,
         data="data/pipeline/stage_0_dataset/w{window}/p1_dur_cache.parquet"
     output: 
         parquet="data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W{bucket}_chi_by_pair.parquet",
@@ -321,8 +382,8 @@ rule STAGE2_P1_RDH_PAIRS:
         controller="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_size_by_provider.parquet",
         controller_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_controller_summary.json"
     output: 
-        parquet="data/pipeline/stage_2_rdh_f3/w{window}/p1_rdh_pairs.parquet",
-        summary="data/pipeline/stage_2_rdh_f3/w{window}/p1_rdh_pairs_summary.json"
+        parquet="data/pipeline/stage_2_heuristic_component/w{window}/p1_rdh_pairs.parquet",
+        summary="data/pipeline/stage_2_heuristic_component/w{window}/p1_rdh_pairs_summary.json"
     shell:
         """
         python -m src.pipeline.stage_2.st2_p1_rdh_pairs \
@@ -351,8 +412,8 @@ rule STAGE2_P2_SDH_PAIRS:
         controller="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_size_by_provider.parquet",
         controller_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e5_controller_summary.json"
     output: 
-        parquet="data/pipeline/stage_2_rdh_f3/w{window}/p2_sdh_pairs.parquet",
-        summary="data/pipeline/stage_2_rdh_f3/w{window}/p2_sdh_pairs_summary.json"
+        parquet="data/pipeline/stage_2_heuristic_component/w{window}/p2_sdh_pairs.parquet",
+        summary="data/pipeline/stage_2_heuristic_component/w{window}/p2_sdh_pairs_summary.json"
     shell:
         """
         python -m src.pipeline.stage_2.st2_p2_sdh_pairs \
@@ -365,4 +426,303 @@ rule STAGE2_P2_SDH_PAIRS:
             --controller-summary {input.controller_summary} \
             --output {output.parquet} \
             --summary {output.summary}
+        """
+
+rule STAGE3_E7_TRANSFER_OVERLAP:
+    resources:
+        mem_mb=6144
+    input: 
+        code="src/experiment/stage_3/e7_transfer_overlap/main.py",
+        config="configs/stage_3_lp_features/e7_frozen_config.json",
+        pairs=lambda wildcards: STAGE3_E7_PAIRS[wildcards.heuristic].format(window=wildcards.window),
+        pool=lambda wildcards: STAGE3_E7_POOL[wildcards.heuristic].format(window=wildcards.window),
+        history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
+        history_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
+        next_transfers=stage3_e7_next("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
+        next_cap=stage3_e7_next("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json")
+    output: 
+        parquet="data/pipeline/stage_3_lp_features/w{window}/e7_{heuristic}_transfer_overlap.parquet",
+        summary="data/pipeline/stage_3_lp_features/w{window}/e7_{heuristic}_transfer_overlap_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e7_transfer_overlap.main \
+            --pairs {input.pairs} \
+            --pool {input.pool} \
+            --history-transfers {input.history_transfers} \
+            --history-caps {input.history_caps} \
+            --next-transfers {input.next_transfers} \
+            --next-cap {input.next_cap} \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule STAGE1_E8_EXCLUSIVITY_AXES:
+    resources:
+        mem_mb=2048
+    input: 
+        code="src/experiment/stage_1/e8_exclusivity_axes/main.py",
+        config="configs/stage_1_rdh_thresholds/e4_frozen_config.json",
+        data=expand("data/pipeline/stage_1_rdh_thresholds/w{{window}}/e4_W{bucket}_chi_by_pair.parquet", bucket=STAGE1_E4_MAIN_BUCKET_WIDTH)
+    output: 
+        "data/pipeline/stage_1_rdh_thresholds/w{window}/e8_exclusivity_axes_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_1.e8_exclusivity_axes.main \
+            --data {input.data} \
+            --config {input.config} \
+            --summary {output}
+        """
+
+rule STAGE3_E9_OVERLAP_BY_GROUP:
+    resources:
+        mem_mb=6144
+    input: 
+        code="src/experiment/stage_3/e9_overlap_by_group/main.py",
+        e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
+        config="configs/stage_3_lp_features/e9_frozen_config.json",
+        chi="data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W" + str(STAGE1_E4_MAIN_BUCKET_WIDTH) + "_chi_by_pair.parquet",
+        chi_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W" + str(STAGE1_E4_MAIN_BUCKET_WIDTH) + "_exclusivity_summary.json",
+        rdh="data/pipeline/stage_2_heuristic_component/w{window}/p1_rdh_pairs.parquet",
+        sdh="data/pipeline/stage_2_heuristic_component/w{window}/p2_sdh_pairs.parquet",
+        history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
+        history_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
+        next_transfers=stage3_e7_next("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
+        next_cap=stage3_e7_next("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json")
+    output: 
+        parquet="data/pipeline/stage_3_lp_features/w{window}/e9_overlap_by_group.parquet",
+        summary="data/pipeline/stage_3_lp_features/w{window}/e9_overlap_by_group_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e9_overlap_by_group.main \
+            --chi {input.chi} --chi-summary {input.chi_summary} \
+            --rdh {input.rdh} --sdh {input.sdh} \
+            --history-transfers {input.history_transfers} \
+            --history-caps {input.history_caps} \
+            --next-transfers {input.next_transfers} \
+            --next-cap {input.next_cap} \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+# 논문에 들어가는 숫자: 모든 창의 산출물을 모아 매크로 파일 하나로 만든다. 원고(main.tex)는 이 파일만 읽는다.
+PAPER_WINDOWS = STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS
+# 본문의 숫자는 정의를 만든 개발 창과 그 뒤의 확인 창을 따로 낸다. 표·그림·보충자료는 모든 창을 쓴다.
+PAPER_DEV_END = DEV_END_WINDOW
+PAPER_DEV_WINDOWS = [w for w in PAPER_WINDOWS if w <= PAPER_DEV_END]
+PAPER_DEV_OVERLAP_WINDOWS = [w for w in STAGE3_E7_WINDOWS if w < PAPER_DEV_END]       # 다음 창도 개발 창이어야 한다
+PAPER_CONFIRM_WINDOWS = [w for w in PAPER_WINDOWS if w > PAPER_DEV_END]
+PAPER_CONFIRM_OVERLAP_WINDOWS = [w for w in STAGE3_E7_WINDOWS if w > PAPER_DEV_END]
+
+rule PAPER_NUMBERS:
+    resources:
+        mem_mb=2048
+    input: 
+        code="src/paper/make_numbers.py",
+        p2=expand("data/pipeline/stage_0_dataset/w{w}/p2_lagged_prov_dur_count.parquet", w=PAPER_DEV_WINDOWS),
+        e2=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e2_menuness_by_provider.parquet", w=PAPER_DEV_WINDOWS),
+        e2_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e2_menuness_summary.json", w=PAPER_DEV_WINDOWS),
+        e3=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e3_flashness_by_provider.parquet", w=PAPER_DEV_WINDOWS),
+        e3_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e3_flashness_summary.json", w=PAPER_DEV_WINDOWS),
+        e4_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e4_W{bucket}_exclusivity_summary.json", w=PAPER_DEV_WINDOWS, bucket=STAGE1_E4_MAIN_BUCKET_WIDTH),
+        e5_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e5_controller_summary.json", w=PAPER_DEV_WINDOWS),
+        e6_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e6_hub_cap_summary.json", w=PAPER_DEV_WINDOWS),
+        e8_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e8_exclusivity_axes_summary.json", w=PAPER_DEV_WINDOWS),
+        rdh=expand("data/pipeline/stage_2_heuristic_component/w{w}/p1_rdh_pairs.parquet", w=PAPER_DEV_WINDOWS),
+        rdh_summary=expand("data/pipeline/stage_2_heuristic_component/w{w}/p1_rdh_pairs_summary.json", w=PAPER_DEV_WINDOWS),
+        sdh=expand("data/pipeline/stage_2_heuristic_component/w{w}/p2_sdh_pairs.parquet", w=PAPER_DEV_WINDOWS),
+        sdh_summary=expand("data/pipeline/stage_2_heuristic_component/w{w}/p2_sdh_pairs_summary.json", w=PAPER_DEV_WINDOWS),
+        e7=expand("data/pipeline/stage_3_lp_features/w{w}/e7_{heuristic}_transfer_overlap.parquet", w=PAPER_DEV_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
+        e7_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e7_{heuristic}_transfer_overlap_summary.json", w=PAPER_DEV_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
+        e9_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e9_overlap_by_group_summary.json", w=PAPER_DEV_OVERLAP_WINDOWS),
+        e9=expand("data/pipeline/stage_3_lp_features/w{w}/e9_overlap_by_group.parquet", w=PAPER_DEV_OVERLAP_WINDOWS)
+    output: 
+        "paper/numbers.tex"
+    params:
+        first=PAPER_DEV_WINDOWS[0],
+        last=PAPER_DEV_WINDOWS[-1],
+        overlap_first=PAPER_DEV_OVERLAP_WINDOWS[0],
+        overlap_last=PAPER_DEV_OVERLAP_WINDOWS[-1],
+        bucket=STAGE1_E4_MAIN_BUCKET_WIDTH
+    shell:
+        """
+        python -m src.paper.make_numbers \
+            --data-root data/pipeline \
+            --windows {params.first} {params.last} \
+            --overlap-windows {params.overlap_first} {params.overlap_last} \
+            --bucket {params.bucket} \
+            --output {output}
+        """
+
+# 확인 창(개발 창 뒤)의 숫자: 같은 스크립트, 매크로 이름 앞에 Cf. 확인 창이 있을 때만 만든다.
+if PAPER_CONFIRM_OVERLAP_WINDOWS:
+    rule PAPER_NUMBERS_CONFIRM:
+        resources:
+            mem_mb=2048
+        input: 
+            code="src/paper/make_numbers.py",
+            p2=expand("data/pipeline/stage_0_dataset/w{w}/p2_lagged_prov_dur_count.parquet", w=PAPER_CONFIRM_WINDOWS),
+            e2=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e2_menuness_by_provider.parquet", w=PAPER_CONFIRM_WINDOWS),
+            e2_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e2_menuness_summary.json", w=PAPER_CONFIRM_WINDOWS),
+            e3=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e3_flashness_by_provider.parquet", w=PAPER_CONFIRM_WINDOWS),
+            e3_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e3_flashness_summary.json", w=PAPER_CONFIRM_WINDOWS),
+            e4_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e4_W{bucket}_exclusivity_summary.json", w=PAPER_CONFIRM_WINDOWS, bucket=STAGE1_E4_MAIN_BUCKET_WIDTH),
+            e5_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e5_controller_summary.json", w=PAPER_CONFIRM_WINDOWS),
+            e6_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e6_hub_cap_summary.json", w=PAPER_CONFIRM_WINDOWS),
+            e8_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e8_exclusivity_axes_summary.json", w=PAPER_CONFIRM_WINDOWS),
+            rdh=expand("data/pipeline/stage_2_heuristic_component/w{w}/p1_rdh_pairs.parquet", w=PAPER_CONFIRM_WINDOWS),
+            rdh_summary=expand("data/pipeline/stage_2_heuristic_component/w{w}/p1_rdh_pairs_summary.json", w=PAPER_CONFIRM_WINDOWS),
+            sdh=expand("data/pipeline/stage_2_heuristic_component/w{w}/p2_sdh_pairs.parquet", w=PAPER_CONFIRM_WINDOWS),
+            sdh_summary=expand("data/pipeline/stage_2_heuristic_component/w{w}/p2_sdh_pairs_summary.json", w=PAPER_CONFIRM_WINDOWS),
+            e7=expand("data/pipeline/stage_3_lp_features/w{w}/e7_{heuristic}_transfer_overlap.parquet", w=PAPER_CONFIRM_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
+            e7_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e7_{heuristic}_transfer_overlap_summary.json", w=PAPER_CONFIRM_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
+            e9_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e9_overlap_by_group_summary.json", w=PAPER_CONFIRM_OVERLAP_WINDOWS),
+            e9=expand("data/pipeline/stage_3_lp_features/w{w}/e9_overlap_by_group.parquet", w=PAPER_CONFIRM_OVERLAP_WINDOWS)
+        output: 
+            "paper/numbers_confirm.tex"
+        params:
+            first=PAPER_CONFIRM_WINDOWS[0],
+            last=PAPER_CONFIRM_WINDOWS[-1],
+            overlap_first=PAPER_CONFIRM_OVERLAP_WINDOWS[0],
+            overlap_last=PAPER_CONFIRM_OVERLAP_WINDOWS[-1],
+            bucket=STAGE1_E4_MAIN_BUCKET_WIDTH
+        shell:
+            """
+            python -m src.paper.make_numbers \
+                --data-root data/pipeline \
+                --windows {params.first} {params.last} \
+                --overlap-windows {params.overlap_first} {params.overlap_last} \
+                --bucket {params.bucket} \
+                --prefix Cf \
+                --output {output}
+            """
+
+
+# 부록·보충자료 표의 행
+rule PAPER_TABLES:
+    resources:
+        mem_mb=2048
+    input: 
+        code="src/paper/make_tables.py",
+        numbers="paper/numbers.tex",   # 같은 산출물을 읽으므로 numbers 뒤에 만든다
+        e1=expand("data/pipeline/stage_0_dataset/w{w}/e1_menu_selection_results.csv", w=PAPER_WINDOWS)
+    output: 
+        "paper/tables.tex"
+    params:
+        first=PAPER_WINDOWS[0],
+        last=PAPER_WINDOWS[-1],
+        overlap_first=STAGE3_E7_WINDOWS[0],
+        overlap_last=STAGE3_E7_WINDOWS[-1],
+        bucket=STAGE1_E4_MAIN_BUCKET_WIDTH
+    shell:
+        """
+        python -m src.paper.make_tables \
+            --data-root data/pipeline \
+            --windows {params.first} {params.last} \
+            --overlap-windows {params.overlap_first} {params.overlap_last} \
+            --bucket {params.bucket} \
+            --output {output}
+        """
+
+# 그림. f1, f2 는 한 창(PAPER_FIGURE_WINDOW)의 분포, f3, f4 는 모든 창의 추이.
+PAPER_FIGURE_WINDOW = PAPER_WINDOWS[0]
+PAPER_FIGURES = expand("paper/figures/{name}.pdf", name=["f1_durations", "f2_axes", "f3_thresholds", "f4_overlap"])
+
+rule PAPER_F1_DURATIONS:
+    input: 
+        code="src/paper/figures/f1_durations.py",
+        style="src/paper/figures/style.py",
+        counts=f"data/pipeline/stage_0_dataset/w{PAPER_FIGURE_WINDOW}/p2_lagged_prov_dur_count.parquet",
+        menus=f"data/pipeline/stage_0_dataset/w{PAPER_FIGURE_WINDOW}/e1_menu_selection_results.csv",
+        flashness=f"data/pipeline/stage_1_rdh_thresholds/w{PAPER_FIGURE_WINDOW}/e3_flashness_summary.json",
+        config="configs/stage_0_dataset/e1_frozen_config.json"
+    output: 
+        "paper/figures/f1_durations.pdf"
+    shell:
+        """
+        python -m src.paper.figures.f1_durations \
+            --duration-counts {input.counts} \
+            --menus {input.menus} \
+            --flashness {input.flashness} \
+            --config {input.config} \
+            --output {output}
+        """
+
+rule PAPER_F2_AXES:
+    resources:
+        mem_mb=2048
+    input: 
+        code="src/paper/figures/f2_axes.py",
+        style="src/paper/figures/style.py",
+        menuness=f"data/pipeline/stage_1_rdh_thresholds/w{PAPER_FIGURE_WINDOW}/e2_menuness_by_provider.parquet",
+        menuness_summary=f"data/pipeline/stage_1_rdh_thresholds/w{PAPER_FIGURE_WINDOW}/e2_menuness_summary.json",
+        flashness=f"data/pipeline/stage_1_rdh_thresholds/w{PAPER_FIGURE_WINDOW}/e3_flashness_by_provider.parquet",
+        flashness_summary=f"data/pipeline/stage_1_rdh_thresholds/w{PAPER_FIGURE_WINDOW}/e3_flashness_summary.json",
+        chi=f"data/pipeline/stage_1_rdh_thresholds/w{PAPER_FIGURE_WINDOW}/e4_W{STAGE1_E4_MAIN_BUCKET_WIDTH}_chi_by_pair.parquet",
+        axes_summary=f"data/pipeline/stage_1_rdh_thresholds/w{PAPER_FIGURE_WINDOW}/e8_exclusivity_axes_summary.json",
+        fleet_size=f"data/pipeline/stage_1_rdh_thresholds/w{PAPER_FIGURE_WINDOW}/e5_size_by_provider.parquet",
+        fleet_size_summary=f"data/pipeline/stage_1_rdh_thresholds/w{PAPER_FIGURE_WINDOW}/e5_controller_summary.json"
+    output: 
+        "paper/figures/f2_axes.pdf"
+    shell:
+        """
+        python -m src.paper.figures.f2_axes \
+            --menuness {input.menuness} --menuness-summary {input.menuness_summary} \
+            --flashness {input.flashness} --flashness-summary {input.flashness_summary} \
+            --chi {input.chi} --axes-summary {input.axes_summary} \
+            --size {input.fleet_size} --size-summary {input.fleet_size_summary} \
+            --output {output}
+        """
+
+rule PAPER_F3_THRESHOLDS:
+    input: 
+        code="src/paper/figures/f3_thresholds.py",
+        style="src/paper/figures/style.py",
+        numbers="paper/numbers.tex"    # 같은 요약 파일들을 읽는다
+    output: 
+        "paper/figures/f3_thresholds.pdf"
+    params:
+        first=PAPER_WINDOWS[0],
+        last=PAPER_WINDOWS[-1],
+        dev_end=PAPER_DEV_END
+    shell:
+        """
+        python -m src.paper.figures.f3_thresholds --data-root data/pipeline --windows {params.first} {params.last} --dev-end {params.dev_end} --output {output}
+        """
+
+rule PAPER_F4_OVERLAP:
+    input: 
+        code="src/paper/figures/f4_overlap.py",
+        style="src/paper/figures/style.py",
+        numbers="paper/numbers.tex"
+    output: 
+        "paper/figures/f4_overlap.pdf"
+    params:
+        first=STAGE3_E7_WINDOWS[0],
+        last=STAGE3_E7_WINDOWS[-1],
+        dev_end=PAPER_DEV_END
+    shell:
+        """
+        python -m src.paper.figures.f4_overlap --data-root data/pipeline --windows {params.first} {params.last} --dev-end {params.dev_end} --output {output}
+        """
+
+# 원고와 보충자료 PDF. rule all 에는 넣지 않았다 (LaTeX 가 필요). 만들려면: snakemake --cores 1 paper/main.pdf
+rule PAPER_PDF:
+    input: 
+        tex="paper/main.tex",
+        supplementary="paper/supplementary.tex",
+        numbers="paper/numbers.tex",
+        numbers_confirm="paper/numbers_confirm.tex",
+        tables="paper/tables.tex",
+        figures=PAPER_FIGURES,
+        bib="paper/refs.bib"
+    output: 
+        "paper/main.pdf",
+        "paper/supplementary.pdf"
+    shell:
+        """
+        sh paper/build.sh
         """

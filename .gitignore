@@ -21,3 +21,10 @@ wheels/
 .snakemake
 data
 temp
+peer
+
+# latex
+*.aux, 
+*.bbl, 
+*.blg, 
+*.log

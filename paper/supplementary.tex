@@ -1,0 +1,41 @@
+%% Supplementary material -- every row comes from tables.tex (src/paper/make_tables.py)
+\documentclass[10pt]{article}
+\usepackage[a4paper,landscape,margin=18mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{longtable}
+\input{numbers}
+\input{numbers_confirm}
+\input{tables}
+\renewcommand{\thetable}{S\arabic{table}}
+\begin{document}
+\begin{center}
+{\large\bfseries Supplementary Material}\\[4pt]
+Resource Delegation as a Forensic Signal in TRON: Market Characterization and Overlap With Transfer History
+\end{center}
+
+\noindent Windows \WinFirst--\CfWinLast{} (development windows \WinFirst--\WinLast, confirmation windows \CfWinFirst--\CfWinLast). Definitions are those of the main text.
+
+\footnotesize
+\begin{longtable}{r rr rr rr rr rr r r r}
+\caption{Boundaries and separability $\eta$ by window. Rec.: recipients per provider, one vote per provider.}\\
+\toprule
+ & \multicolumn{2}{c}{Menuness} & \multicolumn{2}{c}{Flash boundary} & \multicolumn{2}{c}{Flashness} & \multicolumn{2}{c}{Controller size} & \multicolumn{2}{c}{Payee in-degree} & $\chi_{\mathrm{in}}$ & $\chi_{\mathrm{out}}$ & Rec. \\
+Window & $\mu_0$ & $\eta$ & blocks & $\eta$ & $\varphi_0$ & $\eta$ & $c$ & $\eta$ & $H$ & $\eta$ & $\eta$ & $\eta$ & $\eta$ \\
+\midrule
+\endhead
+\WindowThresholdRows
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{r rr rr rrr rr rr}
+\caption{Counts by window. Conn.: pairs connected in the \HistoryWindows{} windows of transfer history; New: unconnected pairs that become connected in the next window. Overlap is measured for windows \OverlapWinFirst--\OverlapWinLast.}\\
+\toprule
+ & & & \multicolumn{2}{c}{Repeated} & \multicolumn{3}{c}{Standing} & \multicolumn{2}{c}{RDH overlap} & \multicolumn{2}{c}{SDH overlap} \\
+Window & Delegations & $\chi$ defined & Mut.\ excl. & RDH & Standing & Exclusive & SDH & Conn. & New & Conn. & New \\
+\midrule
+\endhead
+\WindowCountRows
+\bottomrule
+\end{longtable}
+\end{document}

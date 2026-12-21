@@ -1,0 +1,10 @@
+{
+    "chains": {
+        "ethereum": "https://ethereum-rpc.publicnode.com",
+        "bsc": "https://bsc-rpc.publicnode.com",
+        "polygon": "https://polygon-bor-rpc.publicnode.com",
+        "arbitrum": "https://arbitrum-one-rpc.publicnode.com"
+    },
+    "batch_size": 50,
+    "pause_seconds": 0.5
+}

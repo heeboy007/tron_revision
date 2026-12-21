@@ -1,15 +1,12 @@
 [project]
 name = "tron-revision"
-version = "0.1.0"
-description = "Add your description here"
+version = "1.0.0"
+description = "Repo for: Resource Delegation as a Forensic Signal in TRON: Market Characterization and Overlap With Transfer History"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "duckdb>=2.0.1",
-    "grpcio>=1.86.0",
     "grpcio-tools>=1.86.0",
-    "jupyter>=1.1.1",
-    "lightgbm>=4.7.0",
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
     "pandas>=3.1.2",
@@ -17,5 +14,4 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "snakemake>=9.27.2",
     "statsmodels>=0.15.0",
-    "xgboost>=3.4.1",
 ]

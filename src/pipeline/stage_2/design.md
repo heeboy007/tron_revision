@@ -1,4 +1,4 @@
-## Stage 2. RDH 쌍
+## Stage 2. RDH 쌍 (Repeated Delegation Heuristic)
 
 | 항목 | 정의 |
 |---|---|

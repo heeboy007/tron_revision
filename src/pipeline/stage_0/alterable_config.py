@@ -18,10 +18,7 @@ STAGE = [
     "dataset",
     "rdh_thresholds",
     "rdh_f3", 
-    "lp_features",
-    "lp_model_devlopement",
-    "lp_model_validation",
-    "lp_model_test"
+    "lp_features"
 ]
 
 def generate_alterable_config():

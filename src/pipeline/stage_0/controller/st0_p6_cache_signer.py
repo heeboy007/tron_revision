@@ -68,7 +68,7 @@ if __name__ == "__main__":
     assert check_if_in_dev_window(
         window_no,
         config=conf
-    ), f"window_no {window_no} should stay inbound"
+    ), f"window_no {window_no}, {conf} should stay inbound"
 
     con = get_duckdb_connection(
         db_path=db_path,
