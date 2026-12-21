@@ -5,7 +5,8 @@ wildcard_constraints:
     window=r"\d+",
     menu_candidates=r"\d+",
     bucket=r"\d+",
-    heuristic=r"rdh|sdh"
+    heuristic=r"rdh|sdh",
+    layer=r"usdt|trx"
 
 def ceil_num(x):
     return -(-x // 1) if isinstance(x, float) else x
@@ -76,6 +77,12 @@ def stage3_e7_history(pattern):
 
 def stage3_e7_next(pattern):
     return lambda wildcards: pattern.format(window=int(wildcards.window) + 1)
+
+# TRX 이체 (p9, e6 의 TRX 판, e11). trx_tx 에 들어 있는 마지막 창까지만 돈다: config.json 의 trx_end_window_no (없으면 개발 창의 끝).
+# rule all 에는 넣지 않았다. `snakemake trx` 로 돌린다.
+TRX_END_WINDOW = config.get("trx_end_window_no", DEV_END_WINDOW)
+STAGE0_P9_TRX_WINDOWS = [w for w in STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS if w <= TRX_END_WINDOW]
+STAGE3_E11_WINDOWS = [w for w in STAGE3_E7_WINDOWS if w + 1 <= TRX_END_WINDOW]
 
 rule all:
     input:
@@ -504,6 +511,156 @@ rule STAGE3_E9_OVERLAP_BY_GROUP:
             --next-cap {input.next_cap} \
             --window {wildcards.window} \
             --config {input.config} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule trx:
+    input:
+        expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=STAGE0_P9_TRX_WINDOWS),
+        expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap_summary.json",
+            w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
+        expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json",
+            w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"])
+
+rule STAGE0_P9_CACHE_TRX:
+    resources:
+        mem_mb=6144
+    input: 
+        config=stage0_window_config,
+        code="src/pipeline/stage_0/sender/st0_p9_cache_trx.py"
+    output: 
+        "data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.sender.st0_p9_cache_trx \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output}
+        """
+
+rule STAGE3_E6_HUB_CAP_TRX:
+    resources:
+        mem_mb=6144
+    input: 
+        code="src/experiment/stage_3/e6_hubs/main.py",
+        data="data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"
+    output: 
+        parquet="data/pipeline/stage_3_lp_features/w{window}/e6_trx_in_degree_by_payee.parquet",
+        summary="data/pipeline/stage_3_lp_features/w{window}/e6_trx_hub_cap_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e6_hubs.main \
+            --data {input.data} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule STAGE3_E11_TWO_LAYER_OVERLAP:
+    resources:
+        mem_mb=12288
+    input: 
+        code="src/experiment/stage_3/e11_two_layer_overlap/main.py",
+        e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
+        config="configs/stage_3_lp_features/e11_frozen_config.json",
+        pairs=lambda wildcards: STAGE3_E7_PAIRS[wildcards.heuristic].format(window=wildcards.window),
+        pool=lambda wildcards: STAGE3_E7_POOL[wildcards.heuristic].format(window=wildcards.window),
+        usdt_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
+        usdt_history_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
+        usdt_next_transfers=stage3_e7_next("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
+        usdt_next_cap=stage3_e7_next("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
+        trx_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"),
+        trx_history_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_trx_hub_cap_summary.json"),
+        trx_next_transfers=stage3_e7_next("data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"),
+        trx_next_cap=stage3_e7_next("data/pipeline/stage_3_lp_features/w{window}/e6_trx_hub_cap_summary.json"),
+        e7="data/pipeline/stage_3_lp_features/w{window}/e7_{heuristic}_transfer_overlap.parquet"
+    output: 
+        parquet="data/pipeline/stage_3_lp_features/w{window}/e11_{heuristic}_two_layer_overlap.parquet",
+        summary="data/pipeline/stage_3_lp_features/w{window}/e11_{heuristic}_two_layer_overlap_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e11_two_layer_overlap.main \
+            --pairs {input.pairs} \
+            --pool {input.pool} \
+            --usdt-history-transfers {input.usdt_history_transfers} \
+            --usdt-history-caps {input.usdt_history_caps} \
+            --usdt-next-transfers {input.usdt_next_transfers} \
+            --usdt-next-cap {input.usdt_next_cap} \
+            --trx-history-transfers {input.trx_history_transfers} \
+            --trx-history-caps {input.trx_history_caps} \
+            --trx-next-transfers {input.trx_next_transfers} \
+            --trx-next-cap {input.trx_next_cap} \
+            --e7 {input.e7} \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+rule STAGE0_P10_CACHE_ACCOUNT_CREATE:
+    resources:
+        mem_mb=4096
+    input: 
+        code="src/pipeline/stage_0/creator/st0_p10_cache_account_create.py"
+    output: 
+        "data/pipeline/stage_0_dataset/account_create/p10_account_create.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.creator.st0_p10_cache_account_create \
+            --output {output}
+        """
+
+STAGE3_TRANSFER_CACHE = {
+    "usdt": "data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet",
+    "trx": "data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet",
+}
+
+rule STAGE3_E13_FUNDER_CAP:
+    resources:
+        mem_mb=6144
+    input: 
+        code="src/experiment/stage_3/e13_funder_cap/main.py",
+        e6_code="src/experiment/stage_3/e6_hubs/main.py",
+        data=lambda wildcards: STAGE3_TRANSFER_CACHE[wildcards.layer].format(window=wildcards.window)
+    output: 
+        summary="data/pipeline/stage_3_lp_features/w{window}/e13_{layer}_funder_cap_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e13_funder_cap.main \
+            --data {input.data} \
+            --summary {output.summary}
+        """
+
+rule STAGE3_E12_OUTSIDE_TRANSFERS:
+    resources:
+        mem_mb=12288
+    input: 
+        code="src/experiment/stage_3/e12_outside_transfers/main.py",
+        e6_code="src/experiment/stage_3/e6_hubs/main.py",
+        e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
+        pairs="data/pipeline/stage_3_lp_features/w{window}/e11_{heuristic}_two_layer_overlap.parquet",
+        usdt_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
+        usdt_history_payee_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
+        usdt_history_funder_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e13_usdt_funder_cap_summary.json"),
+        trx_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"),
+        trx_history_payee_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_trx_hub_cap_summary.json"),
+        trx_history_funder_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e13_trx_funder_cap_summary.json"),
+        creations="data/pipeline/stage_0_dataset/account_create/p10_account_create.parquet"
+    output: 
+        parquet="data/pipeline/stage_3_lp_features/w{window}/e12_{heuristic}_outside_transfers.parquet",
+        summary="data/pipeline/stage_3_lp_features/w{window}/e12_{heuristic}_outside_transfers_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e12_outside_transfers.main \
+            --pairs {input.pairs} \
+            --usdt-history-transfers {input.usdt_history_transfers} \
+            --usdt-history-payee-caps {input.usdt_history_payee_caps} \
+            --usdt-history-funder-caps {input.usdt_history_funder_caps} \
+            --trx-history-transfers {input.trx_history_transfers} \
+            --trx-history-payee-caps {input.trx_history_payee_caps} \
+            --trx-history-funder-caps {input.trx_history_funder_caps} \
+            --creations {input.creations} \
+            --window {wildcards.window} \
             --output {output.parquet} \
             --summary {output.summary}
         """
