@@ -143,6 +143,12 @@ def heuristic_numbers(m: Macros, root: Path, windows: list):
     m.add_range("SDHNoMuShare", [100.0 * x["n_without_mu"] / x["n_exclusive_pairs"] for x in sdh], lambda v: decimal(v, 1))
     m.add_range("SDHNoSizeShare", [100.0 * x["n_without_size"] / x["n_exclusive_pairs"] for x in sdh], lambda v: decimal(v, 1))
 
+    # standing pair 가 한 provider 에 몰려 있는 정도: 창마다, standing recipient 가 가장 많은 provider 의 pair 가 standing pair 전체에서 차지하는 몫(%)
+    def largest_provider_share(w) -> float:
+        providers = pd.read_parquet(s2(w) / "p2_sdh_pairs.parquet", columns=["src"])["src"]
+        return 100.0 * providers.value_counts().iloc[0] / len(providers)
+    m.add_range("SDHLargestProviderShare", [largest_provider_share(w) for w in windows], lambda v: decimal(v, 0))
+
     # 두 규칙의 겹침, 다음 창까지의 지속, 서로 다른 쌍 수
     def kept_pairs(w, name):
         table = pd.read_parquet(s2(w) / name, columns=["src", "dst", "kept"])
@@ -254,6 +260,17 @@ def group_numbers(m: Macros, root: Path, windows: list):
     m.add("GrpInOnlyProvidersMed", integer(np.median(providers)))
     m.add("GrpInOnlyTopFiveMed", decimal(np.median(top_five), 0))
     m.add("GrpInOnlyFlashShare", percent(n_flash, n_connected))
+
+    # exclusive 가 아닌 standing pair 에서, standing recipient 가 가장 많은 provider 의 pair 를 뺀 나머지의 겹침 (쌍-창 기준, 표본 그대로)
+    n_rest, n_rest_related = 0, 0
+    for w in windows:
+        pairs = pd.read_parquet(root / f"stage_3_lp_features/w{w}" / "e9_overlap_by_group.parquet", columns=["src", "group", "related_history"])
+        pairs = pairs[pairs["group"] == "standing_not_exclusive"]
+        standing = pd.read_parquet(root / f"stage_2_heuristic_component/w{w}" / "p2_sdh_pairs.parquet", columns=["src"])["src"]
+        rest = pairs[pairs["src"] != standing.value_counts().index[0]]
+        n_rest += len(rest)
+        n_rest_related += int(rest["related_history"].sum())
+    m.add("GrpNotExclRestOv", percent(n_rest_related, n_rest))
 
 
 if __name__ == "__main__":

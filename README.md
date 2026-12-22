@@ -21,13 +21,13 @@ A window is 200,000 blocks. Development windows are 303–330 and confirmation w
 ## Requirements
 
 - Python 3.13 and [uv](https://docs.astral.sh/uv/) (`uv sync` installs the locked environment from `uv.lock`).
-- About 40 GB for the replication data and about 60 GB for the pipeline outputs under `data/pipeline`.
+- About 60 GB for the replication data and about 80 GB for the pipeline outputs under `data/pipeline`.
 - `main.py` runs Snakemake with 4 cores and a 24 GB memory budget. Lower `--cores` in `main.py` on a smaller machine.
 - A LaTeX installation (pdflatex, bibtex) only if you want to rebuild the PDF.
 
 ## Data
 
-The pipeline reads one DuckDB database with three tables: `resource_tx`, `resource_tx_multisig` and `usdt_tx`. The replication data are published as parquet files:
+The pipeline reads one DuckDB database with six tables: `resource_tx`, `resource_tx_multisig` and `usdt_tx`, and, for the further on-chain records of the paper, `trx_tx`, `usdt_signer` and `account_create`. The replication data are published as parquet files:
 
 - Replication data (record 2a): https://doi.org/10.5281/zenodo.25473253
 - Account identifier mapping (record 2b, restricted access): https://doi.org/10.5281/zenodo.25474253
@@ -40,13 +40,15 @@ The pipeline reads one DuckDB database with three tables: `resource_tx`, `resour
 ```sh
 uv sync
 
-# 1. Extract every downloaded tar archive into data/replica/parquet/ (this gives resource_tx/, resource_tx_multisig/
-#    and usdt_tx/) and make the database.
-#    --as-views reads the parquet files in place (a few KB); without it the rows are copied (about 80 GB).
+# 1. Extract every downloaded tar archive into data/replica/parquet/ (this gives one folder per table)
+#    and make the database.
+#    --as-views reads the parquet files in place (a few KB); without it the rows are copied into the database file.
 uv run python -m src.replica.load -i data/replica/parquet -o data/replica/replica.duckdb --as-views
 
 # 2. Tell the pipeline where the database is.
-echo "STAGE_0_DUCKDB_PATH=$(pwd)/data/replica/replica.duckdb" > .env
+for name in STAGE_0_DUCKDB_PATH STAGE_0_TRX_PATH STAGE_0_AC_PATH; do
+  echo "$name=$(pwd)/data/replica/replica.duckdb"
+done > .env
 
 # 3. Run everything.
 uv run python main.py
@@ -62,8 +64,8 @@ To run fewer windows first, lower `confirm_end_window_no` in `config.json` and `
 ## Reproducibility
 
 - The random steps are seeded: the provider bootstrap of the menu selection (`e1`), the control pairs (`e7`) and the group sampling (`e9`).
-- `src/replica/check.py` recomputes the stage 0 caches from the replication database and compares them with caches made from the authors' full database. The two agree for the windows we compared (303, 330, 344, 380, 424).
-- Not reproducible from this repository: parsing a TRON Fullnode snapshot into the database. `documents/raw_format.md` describes the intermediate block files that the authors' parser writes.
+- `src/replica/check.py` recomputes the stage 0 caches from the replication database and compares them with caches made from the authors' full database. The two agree for the windows we compared (303, 330, 344, 380, 424), for the three main tables and for the three further tables.
+- Not reproducible from this repository: obtaining the records from the chain. `documents/raw_format.md` describes the intermediate block files that the authors' parser writes.
 
 ## Where the numbers in the paper come from
 

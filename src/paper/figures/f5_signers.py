@@ -1,4 +1,4 @@
-"""f5: 서명 key 의 두 가지 쓰임. controller filter (key 하나가 서명해 주는 provider 의 수) 와 서명 관계 (key 하나가 쌍의 양 끝을 움직이는가).
+"""f5: 서명 key 의 두 가지 쓰임. fleet filter (key 하나가 서명해 주는 provider 의 수) 와 서명 관계 (key 하나가 쌍의 양 끝을 움직이는가).
 자료를 읽지 않는 개념도다."""
 import argparse
 from pathlib import Path
@@ -22,7 +22,7 @@ def arrow(ax, start, end, style="-"):
                 arrowprops={"arrowstyle": "-|>", "linewidth": 0.7, "color": BLACK, "linestyle": style, "mutation_scale": 6})
 
 def draw_filter(ax):
-    ax.set_title("(a) Controller filter", loc="left")
+    ax.set_title("(a) Fleet filter", loc="left")
     key = (0.5, 0.78)
     box(ax, *key, 0.34, "key", BLACK)
     for x in (0.17, 0.5, 0.83):

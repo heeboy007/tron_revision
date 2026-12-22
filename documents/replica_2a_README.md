@@ -2,7 +2,7 @@
 
 Parquet files for reproducing "Resource Delegation as a Forensic Signal in TRON: Market Characterization and Overlap With Transfer History". The code record reads them through a DuckDB database made by `src/replica/load.py`.
 
-All rows are on-chain records of the public TRON blockchain, parsed from a Fullnode snapshot. The files hold only the rows and columns that the pipeline reads.
+All rows are on-chain records of the public TRON blockchain. The files hold only the rows and columns that the pipeline reads.
 
 ## Files
 
