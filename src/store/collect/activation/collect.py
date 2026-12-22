@@ -92,13 +92,13 @@ class RateLimit:
         time.sleep(max(0.0, start - now))
         return True
 
-def request_json(limit: RateLimit, method: str, url: str, **kwargs):
-    """JSON 응답을 돌려준다. 한도에 걸렸거나 여섯 번 다시 해도 실패하면 None."""
+def request_json(limit: RateLimit, method: str, url: str, timeout: float = 30, **kwargs):
+    """JSON 응답을 돌려준다. 한도에 걸렸거나 여섯 번 다시 해도 실패하면 None. timeout 은 요청 하나를 기다리는 초."""
     for attempt in range(7):
         if not limit.allow():
             return None
         try:
-            response = requests.request(method, url, timeout=30, **kwargs)
+            response = requests.request(method, url, timeout=timeout, **kwargs)
         except requests.RequestException:
             time.sleep(2 ** attempt)
             continue
