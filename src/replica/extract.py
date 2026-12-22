@@ -4,6 +4,10 @@
   resource_tx           성공한 delegate / undelegate (ENERGY, BANDWIDTH). stage 0 의 모든 질의가 이 조건으로만 읽는다.
   resource_tx_multisig  위 행 가운데 다중 서명 거래의 서명자.
   usdt_tx               성공한 transfer 호출, 자기 자신에게 보낸 것 제외 (p3 의 조건).
+  trx_tx                TRX 이체 (성공한 TransferContract), 자기 자신에게 보낸 것 제외 (p9 의 조건). 열은 block_number, from_addr, to_addr.
+  usdt_signer           USDT 컨트랙트를 직접 부른 거래 가운데 다른 key 가 서명한 거래의 서명자 (p11 이 읽는 열: block_number, owner, signer_id, n_signers).
+  account_create        성공한 AccountCreateContract (p10 의 조건). 열 이름은 p10 이 읽는 그대로 둔다.
+뒤의 세 표는 --trx-first / --signers / --ac-db 를 준 것만 뽑는다. 앞의 두 표도 --resource-first / --usdt-first 를 준 것만 뽑는다.
 바꾸는 것
   tx_id  원래의 32바이트 해시 대신 "같은 블록 안에서 해시 순서로 매긴 순번"(0부터)을 넣는다.
          파이프라인은 tx_id 를 (1) 같은 블록 안의 정렬, (2) resource_tx 와 resource_tx_multisig 의 연결
@@ -48,6 +52,31 @@ def extract_usdt(con, first_bn: int, end_bn: int, path: Path):
         ORDER BY block_number
     """, path)
 
+def extract_trx(con, first_bn: int, end_bn: int, path: Path):
+    copy_to_parquet(con, f"""
+        SELECT block_number, from_addr, to_addr
+        FROM trx_tx
+        WHERE block_number >= {first_bn} AND block_number < {end_bn} AND from_addr <> to_addr
+        ORDER BY block_number
+    """, path)
+
+def extract_usdt_signer(con, first_bn: int, end_bn: int, path: Path):
+    """서명자마다 한 줄 (여럿이 서명한 거래는 여러 줄). 자기 key 의 줄도 그대로 둔다: p11 이 읽은 뒤에 거른다."""
+    copy_to_parquet(con, f"""
+        SELECT block_number, owner, signer_id, n_signers
+        FROM usdt_signer
+        WHERE block_number >= {first_bn} AND block_number < {end_bn}
+        ORDER BY block_number, owner, signer_id
+    """, path)
+
+def extract_account_create(con, path: Path):
+    copy_to_parquet(con, """
+        SELECT block_number, owner_address, account_address, contract_ret::VARCHAR AS contract_ret
+        FROM account_create
+        WHERE contract_ret = 'SUCCESS'
+        ORDER BY block_number, account_address
+    """, path)
+
 def extract_multisig(con, first_bn: int, end_bn: int, path: Path):
     """다중 서명 행. tx_id 는 extract_resource 와 같은 방식의 순번이어야 하므로, 해당 블록들의 순번을 다시 매겨 붙인다."""
     copy_to_parquet(con, f"""
@@ -65,19 +94,31 @@ def extract_multisig(con, first_bn: int, end_bn: int, path: Path):
     """, path)
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="--- replica: extract the rows the pipeline reads from tron.db ---")
-    parser.add_argument("--db", type=Path, help="tron.db (read only)")
-    parser.add_argument("--resource-first", type=int, help="first block of resource_tx (the start of the delegation history)")
-    parser.add_argument("--usdt-first", type=int, help="first block of usdt_tx (first block of the first window)")
+    parser = argparse.ArgumentParser(description="--- replica: extract the rows the pipeline reads ---")
+    parser.add_argument("--db", type=Path, help="database with resource_tx, usdt_tx, usdt_signer (read only)")
+    parser.add_argument("--resource-first", type=int, help="first block of resource_tx (the start of the delegation history); omit to skip resource_tx and resource_tx_multisig")
+    parser.add_argument("--usdt-first", type=int, help="first block of usdt_tx (first block of the first window); omit to skip")
+    parser.add_argument("--trx-db", type=Path, help="database with trx_tx (default: --db)")
+    parser.add_argument("--trx-first", type=int, help="first block of trx_tx; omit to skip")
+    parser.add_argument("--signers", type=int, help="first block of usdt_signer; omit to skip")
+    parser.add_argument("--ac-db", type=Path, help="database with account_create; omit to skip")
     parser.add_argument("--end", type=int, help="end block (exclusive)")
     parser.add_argument("--chunk", type=int, default=200_000, help="blocks per file")
     parser.add_argument("--temp", type=Path, help="DuckDB spill directory")
     parser.add_argument("-o", "--output", type=Path, help="output directory")
     args = parser.parse_args()
 
-    con = get_duckdb_connection(args.db, memory_limit="8GB", threads=4, temp_directory=args.temp)
-    jobs = [("resource_tx", extract_resource, args.resource_first), ("usdt_tx", extract_usdt, args.usdt_first)]
-    for table, extract, first in jobs:
+    def connect(path: Path):
+        return get_duckdb_connection(path, memory_limit="8GB", threads=4, temp_directory=args.temp)
+
+    # 표, 뽑는 함수, 읽을 DB, 첫 블록 (첫 블록을 주지 않은 표는 건너뛴다)
+    jobs = [("resource_tx", extract_resource, args.db, args.resource_first),
+            ("usdt_tx", extract_usdt, args.db, args.usdt_first),
+            ("trx_tx", extract_trx, args.trx_db or args.db, args.trx_first)]
+    for table, extract, db, first in jobs:
+        if first is None:
+            continue
+        con = connect(db)
         (args.output / table).mkdir(parents=True, exist_ok=True)
         for start in range(first, args.end, args.chunk):
             path = args.output / table / f"bn_{start:09d}.parquet"
@@ -85,9 +126,18 @@ if __name__ == "__main__":
                 continue
             extract(con, start, min(start + args.chunk, args.end), path)
             print(f"{table} {start} -> {path}", flush=True)
+        con.close()
 
-    (args.output / "resource_tx_multisig").mkdir(parents=True, exist_ok=True)
-    path = args.output / "resource_tx_multisig" / "all.parquet"
-    if not path.exists():
-        extract_multisig(con, args.resource_first, args.end, path)
-        print(f"resource_tx_multisig -> {path}", flush=True)
+    # 파일 하나로 쓰는 표들
+    whole = [("resource_tx_multisig", args.resource_first is not None, args.db, lambda con, path: extract_multisig(con, args.resource_first, args.end, path)),
+             ("usdt_signer", args.signers is not None, args.db, lambda con, path: extract_usdt_signer(con, args.signers, args.end, path)),
+             ("account_create", args.ac_db is not None, args.ac_db, extract_account_create)]
+    for table, wanted, db, extract in whole:
+        path = args.output / table / "all.parquet"
+        if not wanted or path.exists():
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        con = connect(db)
+        extract(con, path)
+        con.close()
+        print(f"{table} -> {path}", flush=True)

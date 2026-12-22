@@ -1,6 +1,7 @@
 """쌍 표에 나오는 주소가 언제, 누구에 의해 활성화됐는지를 TronGrid 에서 받아 온다.
 
 대상 : --pairs 로 준 e12 parquet 들에서 kind 가 --kinds 에 든 줄의 provider 와 recipient. 이미 받아 둔 주소는 건너뛴다.
+       --first-window-only 를 주면 논문의 표가 재는 줄(쌍이 처음 나온 창의 case 와 그 control)만 대상이다.
 주소마다 두 번 묻는다 (주소는 --db 의 view address_identity 에서 base58 로 바꾼다):
   1. POST /wallet/getaccount                    -> create_time (계정이 만들어진 시각, ms). 없으면 활성화된 적이 없는 주소다
   2. GET  /v1/accounts/{주소}/transactions       -> create_time 의 60초 전부터, 그 주소로 들어온 거래를 오래된 것부터 20건
@@ -40,14 +41,31 @@ def to_base58(body: bytes) -> str:
         text = BASE58[remainder] + text
     return text
 
-def target_addresses(pair_files: list, kinds: list) -> list:
-    """쌍 표들에서 kind 가 kinds 에 든 줄의 provider 와 recipient (정렬된 고유값)."""
+def target_addresses(pair_files: list, kinds: list, first_window_only: bool = False) -> list:
+    """쌍 표들에서 kind 가 kinds 에 든 줄의 provider 와 recipient (정렬된 고유값).
+
+    first_window_only: 논문의 표가 재는 줄만 고른다. 휴리스틱(파일 이름 e12_{rdh,sdh}_...)마다 창(폴더 이름 w{번호}) 순서로 읽어,
+    쌍 (provider, recipient) 이 처음 나온 창의 case 줄과, 그 창에서 그 case 에 뽑힌 control 줄만 남긴다
+    (src/paper/make_numbers_two_layer.py 의 pair_numbers 와 같은 고르기). 준 파일들 안에서 처음인지를 보므로,
+    개발 창과 확인 창은 따로 실행한다.
+    """
     addresses = set()
+    by_heuristic = {}
     for file in pair_files:
-        table = pd.read_parquet(file, columns=["kind", "provider", "recipient"], engine="pyarrow")
-        table = table[table["kind"].isin(kinds)]
-        addresses.update(table["provider"].tolist())
-        addresses.update(table["recipient"].tolist())
+        by_heuristic.setdefault(Path(file).name.split("_")[1], []).append(Path(file))
+    for files in by_heuristic.values():
+        seen_pairs = set()
+        for file in sorted(files, key=lambda f: int(f.parent.name[1:])):
+            table = pd.read_parquet(file, columns=["kind", "case", "provider", "recipient"], engine="pyarrow")
+            if first_window_only:
+                cases = table[table["kind"] == "case"]
+                pairs = list(zip(cases["provider"].tolist(), cases["recipient"].tolist()))
+                new_cases = [case for case, pair in zip(cases["case"].tolist(), pairs) if pair not in seen_pairs]
+                seen_pairs.update(pairs)
+                table = table[table["case"].isin(new_cases)]
+            table = table[table["kind"].isin(kinds)]
+            addresses.update(table["provider"].tolist())
+            addresses.update(table["recipient"].tolist())
     return sorted(int(a) for a in addresses)
 
 def collected_keys(raw_file: Path) -> set:
@@ -115,6 +133,8 @@ if __name__ == "__main__":
     parser.add_argument("--db", type=Path, help="DuckDB file with the view address_identity (made by src/store/views.py)")
     parser.add_argument("--pairs", type=Path, nargs="+", help="e12 parquets (kind, provider, recipient)")
     parser.add_argument("--kinds", nargs="+", default=["case"], help="kinds of rows whose addresses are collected (case, control_provider, control_recipient)")
+    parser.add_argument("--first-window-only", action="store_true",
+                        help="only the rows the paper measures: each distinct pair in the first window it appears in (among --pairs), with its controls")
     parser.add_argument("--raw", type=Path, help="directory of the response cache (trongrid.jsonl)")
     parser.add_argument("--rate", type=float, default=12.0, help="requests per second")
     parser.add_argument("--max-requests", type=int, default=0, help="stop asking after this many requests (0: no limit)")
@@ -127,7 +147,7 @@ if __name__ == "__main__":
 
     args.raw.mkdir(parents=True, exist_ok=True)
     raw_file = args.raw / "trongrid.jsonl"
-    targets = target_addresses(args.pairs, args.kinds)
+    targets = target_addresses(args.pairs, args.kinds, args.first_window_only)
     done = collected_keys(raw_file)
     todo = [a for a in targets if a not in done]
     print(f"{len(args.pairs)} pair tables, kinds {args.kinds}: {len(targets):,} addresses, already collected {len(targets) - len(todo):,}, to ask {len(todo):,}", flush=True)

@@ -22,26 +22,42 @@ if __name__ == "__main__":
     parser.add_argument("-i", "--input", type=Path, help="directory written by extract.py")
     parser.add_argument("--readme", type=Path, default=Path("documents/replica_2a_README.md"))
     parser.add_argument("--files-per-archive", type=int, default=45)
+    parser.add_argument("--tables", nargs="+", default=["resource_tx", "resource_tx_multisig", "usdt_tx", "trx_tx", "usdt_signer", "account_create"],
+                        help="tables to pack (a new version of the record needs only the tables that were added or changed)")
+    parser.add_argument("--keep-archives", action="store_true", help="do not rewrite an archive that is already in the output directory (only README.md and SHA256SUMS are refreshed)")
+    parser.add_argument("--previous-sums", type=Path, help="SHA256SUMS of the previous version: its lines are kept for the archives not packed now")
     parser.add_argument("-o", "--output", type=Path, help="directory for the files to upload")
     args = parser.parse_args()
 
     args.output.mkdir(parents=True, exist_ok=True)
     written = []
-    for table in ["resource_tx", "resource_tx_multisig", "usdt_tx"]:
+    for table in args.tables:
         files = sorted((args.input / table).glob("*.parquet"))
         assert files, f"{table}: parquet 파일이 없다"
         parts = [files[i:i + args.files_per_archive] for i in range(0, len(files), args.files_per_archive)]
         for number, part in enumerate(parts, start=1):
             name = f"{table}.tar" if len(parts) == 1 else f"{table}_part{number}of{len(parts)}.tar"
+            written.append(name)
+            if args.keep_archives and (args.output / name).exists():
+                print(f"{name}: kept", flush=True)
+                continue
             with tarfile.open(args.output / name, "w") as tar:
                 for file in part:
                     tar.add(file, arcname=f"{table}/{file.name}")
-            written.append(name)
             print(f"{name}: {len(part)} files ({part[0].name} ~ {part[-1].name})", flush=True)
 
     shutil.copyfile(args.readme, args.output / "README.md")
+    lines = {name: sha256_of(args.output / name) for name in written + ["README.md"]}
+    kept = {}
+    if args.previous_sums:
+        for line in args.previous_sums.read_text().splitlines():
+            digest, name = line.split("  ", 1)
+            if name not in lines:
+                kept[name] = digest
     with open(args.output / "SHA256SUMS", "w") as f:
-        for name in written + ["README.md"]:
-            f.write(f"{sha256_of(args.output / name)}  {name}\n")
+        for name, digest in sorted({**kept, **lines}.items()):
+            f.write(f"{digest}  {name}\n")
+    if kept:
+        print(f"kept from the previous version: {len(kept)} archives")
     total = sum((args.output / name).stat().st_size for name in written)
     print(f"{len(written) + 2} files to upload, {total / 1e9:.1f} GB")

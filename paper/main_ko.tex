@@ -1,0 +1,508 @@
+%% main.tex 의 한국어 번역본 (저자 검토용, 제출물 아님).
+%% 숫자는 main.tex 와 같은 numbers*.tex 매크로에서 온다. 조판: xelatex main_ko (두세 번) + bibtex main_ko
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{fontspec}
+\newcommand{\KoFont}{Noto Serif CJK KR}
+\IfFontExistsTF{Noto Serif CJK KR}{}{\IfFontExistsTF{AppleMyungjo}{\renewcommand{\KoFont}{AppleMyungjo}}{\renewcommand{\KoFont}{Apple SD Gothic Neo}}}
+\setmainfont{\KoFont}
+\setmonofont{\KoFont}
+\XeTeXlinebreaklocale "ko"
+\XeTeXlinebreakskip=0pt plus 1pt
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{placeins}
+\usepackage{xurl}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\RDH}{\mathrm{RDH}}
+\newcommand{\pending}[1]{\textbf{[PENDING: #1]}}
+\input{identifiers}
+\input{numbers}
+\input{numbers_confirm}
+\input{numbers_two_layer}
+\input{numbers_two_layer_confirm}
+\input{tables}
+
+\setlength{\emergencystretch}{3em}
+\setlength{\parskip}{0.4em}
+\linespread{1.25}
+\renewcommand{\figurename}{그림}
+\renewcommand{\tablename}{표}
+\renewcommand{\refname}{참고문헌}
+\renewcommand{\abstractname}{초록}
+
+\title{TRON에서 포렌식 신호로서의 자원 위임: 시장의 특성과 이체 기록과의 겹침\\[0.4em]
+\large (Resource Delegation as a Forensic Signal in TRON: Market Characterization and Overlap With Transfer History)\\[0.4em]
+\normalsize 한국어 번역본 --- 저자 검토용. 용어 provider, recipient, sender, payee, controller key, fleet, control은 원문 그대로 둔다.}
+\author{Huisu Kim, Ha Yoon Song\\ \small 홍익대학교 컴퓨터공학과}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+TRON에서는 한 계정이 ENERGY를 위임해 다른 계정이 수수료를 내지 않고 USDT를 옮기게 할 수 있다. 위임은 같은 소유자를 가리킬 수도 있지만, 그 상당 부분은 대여 서비스가 판매하는 것이다. 우리는 위임이 언제 두 주소 사이의 관계를 뒷받침하는지, 그리고 그 관계가 다른 온체인 기록에서 어떻게 나타나는지를 묻는다. 데이터에서 정하는 모든 임계값은 주 단위 창 하나만으로 계산한, 구간을 나누지 않는 Otsu 분할이다. 정의는 \NWin{}개 창에서 개발했고 \CfNWin{}개 창에서 확인했다. provider는 몇 명의 recipient에게 제공하는가가 아니라 어떻게 위임하는가에 따라 나뉜다. 위임만으로 우리는 두 종류의 일대일 provider--recipient pair를 뽑는다. 반복되고 상호 배타적인 위임(서로 다른 pair \OvRDHN{}개)과, 창 전체에 걸쳐 유지된 배타적 잔액(\OvSDHN{}개)이다. 이 가운데 \OvRDHPct\%와 \OvSDHPct\%가 여덟 창의 USDT 이체 기록에서 연결되어 있고, 조건을 맞춘 control에서는 많아야 \OvCtrlMaxPct\%이다. 나머지 가운데 \NewRDHPct\%와 \NewSDHPct\%는 다음 창에서 연결된다. TRX 이체, common funder, two-hop 경로를 더하면 \TlRDHWithinTwoPct\%와 \TlSDHWithinTwoPct\%가 이체 그래프에서 two hops 이내에 있다(control은 1\% 미만). 서명 키가 두 계정을 잇는 pair는 \TlRDHSignerN{}개와 \TlSDHSignerN{}개이고, control pair에서는 \TlRDHCtrlSignerN{}개와 \TlSDHCtrlSignerN{}개이다. 이 가운데 \TlRDHBeyondTwoSignerN{}개와 \TlSDHBeyondTwoSignerN{}개는 two hops 이내에 있지 않다. 우리는 위임에서 얻은 pair를 포렌식 후보(forensic candidate)로 읽는다. 이체 그래프가 일부는 보여 주고 나머지는 보여 주지 않는 단서이다. 이후 창들도 같은 결과를 주되, 반복 위임 pair 가운데 two hops 이내인 것은 더 적다(\CfTlRDHWithinTwoPct\%). 개발 창에서 두 번째 집단이 없던 outgoing exclusivity는 이후 창 대부분에서 분리된다.
+\end{abstract}
+
+\noindent\textbf{키워드:} 블록체인 포렌식, 수수료 대납, 자원 위임, 스테이블코인, TRON
+
+\section{서론}\label{sec:intro}
+
+TRON \citep{tron2018whitepaper}은 Tether(USDT) 스테이블코인의 주요 유통망이 되었고, 2026년 10월 31일 기준 TRON 위의 USDT는 약 924억 미국 달러이다 \citep{tether2026transparency}. 이 규모에도 불구하고 TRON은 Bitcoin \citep{nakamoto2008bitcoin}이나 Ethereum \citep{wood2014ethereum}보다 연구 관심을 덜 받았다.
+
+블록체인 포렌식 분석은 보통 주소를 entity로 묶는 데서 시작한다. UTXO(unspent transaction output) 체인에서 common-input-ownership과 change-address 휴리스틱 \citep{meiklejohn2013fistful}은 제약 없이 적용하면 수억 개의 주소를 하나의 클러스터로 합칠 수 있고, 제약으로 이 붕괴를 막고 \citep{moser2022resurrecting} 클러스터를 검증할 때 \citep{kappos2022peel} 여전히 쓸모가 있다. 계정 모델 체인에는 공통 입력이 없으므로 클러스터링은 입금 주소 재사용이나 계정 생성 같은 관계에 기댄다 \citep{victor2020clustering,zheng2025dappcheat}. 자원 위임도 그런 후보의 하나로 보인다.
+
+TRON에서 계정은 고유 토큰인 TRX를 스테이킹해 얻은 ENERGY를 다른 계정에 위임할 수 있고, 위임받은 계정은 TRX를 소각하지 않고 USDT를 옮길 수 있다(USDT 이체는 스마트 컨트랙트 호출이다. \ref{sec:bg-tron}절). 이체 비용의 대부분이 ENERGY이므로 우리는 ENERGY만 분석한다. 그래서 위임을 ``같은 소유자의 계정들이 자원을 나눠 쓰는 것''으로 읽고 싶어진다.
+
+이 해석은 위임이 실제로 무엇에 쓰이는지 알 때에만 성립한다. TRON에 대한 기존 측정 연구는 자원 위임의 규모를 기술했지만 그 구조는 후속 연구로 남겼다 \citep{mao2025stablecoin}. 위임 대부분이 상업적 대여 서비스가 불특정 다수에게 판매하는 것이라면, 위임 관계는 소유에 대해 말해 주는 것이 거의 없고, 그 위에 세운 클러스터링 휴리스틱은 고객을 판매자에게 귀속시킬 것이다. 그리고 위임 관계가 판매가 아닌 경우에도, 이미 USDT 이체를 분석하고 있는 조사자는 그것이 새로운 무언가를 알려 주는지 알아야 한다.
+
+이 논문은 둘 다를 측정한다. 네 가지 연구 질문을 세운다.
+
+\begin{itemize}
+  \item \textbf{RQ1.} TRON ENERGY 위임 시장은 관찰 가능한 어떤 성질에서 두 집단으로 나뉘고, 어떤 성질에서는 나뉘지 않는가?
+  \item \textbf{RQ2.} 이체를 쓰지 않고 자원 계층만으로 주소 사이의 어떤 관계를 뽑을 수 있는가?
+  \item \textbf{RQ3.} 이 관계 가운데 얼마나가 USDT 이체 기록에서 보이는가?
+  \item \textbf{RQ4.} 온체인 기록을 더 살펴볼 때 이 pair 가운데 몇 개가 이체 그래프의 two hops 밖에 있고, 몇 개에서 서명 키가 한 계정이 다른 계정을 대신해 행동함을 보여 주는가?
+\end{itemize}
+
+클러스터링 휴리스틱에 대한 entity 정답(ground truth)은 드물게만 얻을 수 있고, 선행 연구는 체인 스스로가 드러내는 기록에 비추어 \citep{moser2022resurrecting}, 또는 라벨 집합이 있는 경우 그것에 비추어 \citep{kappos2022peel} 휴리스틱을 평가한다. 우리도 같은 방식으로 우리의 pair를 그런 기록과 비교한다. 먼저 USDT 이체와(RQ3), 그 다음 한 번에 한 기록씩 TRX 이체, two-hop 이체 경로, 계정 생성, 각 계정의 거래에 서명한 키와 비교한다(RQ4). 이 비교는 pair가 다른 기록과 어떻게 관계되는지를 보여 준다. pair를 entity로 검증하는 것은 아니다.
+
+우리의 기여는 다음과 같다.
+
+\begin{enumerate}
+  \item 데이터에서 정하는 모든 임계값을 한 창의 데이터에서 하나의 규칙으로 정한 위임 시장의 측정과, 각 성질의 분리도. provider는 대여 방식의 기간과 매우 짧은 위임에 따라 나뉜다. 서명 키를 공유하는 fleet의 크기는 경계선에 있고, provider가 제공하는 recipient의 수는 나뉘지 않는다(\ref{sec:market}절).
+  \item 자원 계층만 쓰는 두 휴리스틱. 반복되고 상호 배타적인 위임에 대한 Repeated Delegation Heuristic(RDH)과, 창 전체에 걸쳐 유지된 위임 잔액에 대한 Standing Delegation Heuristic(SDH)이다. 둘 다 일대일 pair를 내고, 둘이 공유하는 pair는 거의 없다(\ref{sec:pairs}절).
+  \item 역할과 out-degree를 맞춘 control에 대비한, 이 pair와 USDT 이체 계층 사이의 겹침 측정. 이 pair는 control보다, 그리고 배타적이지 않은 위임 pair보다 훨씬 자주 이체 기록에서 연결되어 있고, 그런 연결이 없는 pair는 control보다 자주 연결을 얻으며, 대부분의 pair는 USDT 연결이 전혀 없다(\ref{sec:overlap}절).
+  \item TRX 이체, two-hop 경로, 계정 생성, 서명 키를 쓴 같은 비교. RDH pair의 약 3분의 1과 SDH pair의 절반이 이체 그래프의 two hops 밖에 있고, 그 일부는 두 주소 가운데 하나가 이체를 하지 않았기 때문이다. 그리고 백 개 가운데 한 개꼴의 pair에서 서명 키가 두 계정을 잇는데, 이는 control에서는 거의 일어나지 않는다(\ref{sec:beyond}절).
+  \item 위임 증거가 무엇을 뒷받침하고 무엇을 뒷받침하지 않는지에 대한, 조사자를 위한 실무 지침(\ref{sec:discussion}절).
+\end{enumerate}
+
+\section{배경과 관련 연구}\label{sec:background}
+
+\subsection{TRON의 자원과 위임}\label{sec:bg-tron}
+
+TRON은 거래 비용을 BANDWIDTH로, 스마트 컨트랙트 실행 비용을 ENERGY로 매긴다. 계정은 TRX를 스테이킹해 두 자원을 얻는다. 컨트랙트 호출에 계정이 가진 것보다 많은 ENERGY가 필요하면 부족분은 TRX를 소각해 낸다. Stake~2.0에서 계정은 \texttt{DelegateResourceContract} 거래로 스테이킹한 자원의 일부를 다른 계정에 위임하고 \texttt{UnDelegateResourceContract}로 회수한다 \citep{tip467}. 우리는 이 위임만 다룬다. 이전 스테이킹 방식에서 받는 계정을 지정해 동결하는 식으로 이루어진 위임은 포함하지 않는다. 한 계정에서 다른 계정으로의 위임은 하나의 잔액으로 쌓이고, 회수는 그 잔액에서 일정량을 뺀다.
+
+위임은 에너지 대여 시장의 기반이다. 대여 서비스는 많은 TRX를 스테이킹하고 수수료를 받고 고객에게 ENERGY를 위임하며, 보통 정해진 기간 단위나 거래 단위로 판다. 계정 권한(account permission)을 쓰면 하나의 키가 여러 스테이킹 계정의 위임 작업에 서명할 수 있으므로, 한 서비스가 여러 provider 계정을 fleet으로 운영할 수 있다.
+
+제3자의 수수료 대납은 다른 곳에도 있다. 예를 들어 Ethereum의 ERC-4337 paymaster \citep{erc4337}와 EOS의 자원 대여가 있다. 그런 지불자--사용자 관계가 소유를 뜻하는지는 따로 확인해야 한다.
+
+\subsection{주소 클러스터링과 그 실패 양상}\label{sec:bg-clustering}
+
+Bitcoin 클러스터링은 common-input-ownership과 change-address 휴리스틱에 기댄다 \citep{meiklejohn2013fistful}. 그 오류는 누적된다. 병합 하나하나의 위양성률이 작더라도 병합이 이어지면 큰 클러스터들이 합쳐질 수 있다. \citet{moser2022resurrecting}은 제약 없는 change-address 클러스터링이 약 2억 2,400만 주소의 초대형 클러스터를 만든다는 것을 보였고, 충돌하는 병합을 막는 제약으로 이 붕괴의 대부분을 막았다. \citet{kappos2022peel}은 peel-chain 휴리스틱으로 기존 Bitcoin 클러스터를 검증하고 확장했으며, 정답 데이터로 이를 평가했다.
+
+계정 모델 체인은 다른 관계를 쓴다. \citet{victor2020clustering}은 입금 주소 재사용, 에어드롭 다중 참여, 자기 주소 사이의 토큰 승인(self-authorization)에 기반한 휴리스틱을 제안했다. DAppCheat \citep{zheng2025dappcheat}은 계정의 부모를 그 계정을 생성했거나 처음 자금을 넣은 계정으로 정의하고(TRON은 이 관계를 체인에 기록한다), 부모를 공유하는 자식 계정들을 공통 통제의 후보 단위로 다룬다. \citet{xia2025twolayer}은 TRON의 USDT-TRC20 이체 계층과 TRX 이체 계층을 two-layer 거래 네트워크로 결합하고, 거래 수수료를 내는 TRX 흐름을 따라가 같은 통제 아래의 주소를 찾는다. 그런 TRX 흐름과 달리 Stake 2.0 위임은 TRX를 옮기지 않는다. provider는 스테이킹을 그대로 가진 채, 위임을 회수할 때까지 거기서 나오는 ENERGY의 사용만 빌려준다. 표~\ref{tab:heuristics}는 이 휴리스틱들을 우리 것과 비교한다.
+
+\begin{table*}[!t]
+\centering
+\caption{주소 클러스터링 휴리스틱의 비교.}\label{tab:heuristics}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}}
+\toprule
+체인 & 휴리스틱 & 신호 & 유형 \\
+\midrule
+Bitcoin & Common input \citep{meiklejohn2013fistful} & 한 거래의 입력들은 서명하는 소유자가 같다 & 이진 규칙 \\
+Ethereum & 입금 주소 재사용, 에어드롭 다중 참여, self-authorization \citep{victor2020clustering} & 같은 거래소 입금 주소로 전달하는 주소들; 같은 금액을 한 주소로 전달하는 에어드롭을 받은 주소들; 소유한 주소 사이의 토큰 승인 & 이진 규칙 \\
+EOSIO / TRON / Ethereum / BSC & 부모 계정 \citep{zheng2025dappcheat} & 계정 생성 또는 최초 자금 공급 & 이진 규칙 \\
+TRON & Two-layer 거래 네트워크 \citep{xia2025twolayer} & 거래 수수료를 내는 TRX 흐름을 USDT-TRC20 이체와 결합 & 네트워크 기반 방법 \\
+TRON & 자원 위임(이 연구) & 반복되고 상호 배타적인 위임(RDH); 창 전체에 걸쳐 유지된 위임 잔액(SDH) & provider 필터를 둔 과반 규칙; 소유 라벨로 검증하지 않음 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+자원 위임 자체를 클러스터링 신호로 평가하거나, 그것이 이체가 이미 보여 주는 것을 얼마나 되풀이하는지 측정한 연구를 우리는 알지 못한다.
+
+\subsection{포렌식 휴리스틱의 신뢰성}\label{sec:bg-forensic}
+
+\citet{ruckert2020safeguarding}는 국제 증거 기준을 암호화폐 수사 실무에 대응시키고, CoinJoin을 예로 클러스터링 휴리스틱이 어디서 잘못 해석될 수 있는지 보였다. 정답이 없는 상황에서 \citet{gong2025improved}은 시뮬레이터로 Bitcoin 주소 휴리스틱의 오류를 추정했고, common-input-ownership에 one-time-change를 더한 기준선의 평균 오류율을 64.7\%로 보고했다. \citet{tsai2026judicially}는 대만 형사 판결에서 나온, TRON이 대부분인 주소 라벨을 역할별로 분석했다. 이 연구들처럼 우리는 휴리스틱의 출력을 신뢰성을 따로 확인해야 하는 수사 단서로 다룬다. \citet{gong2025improved}처럼 우리는 entity 정답 라벨 없이 그것을 평가한다.
+
+\subsection{DPoS 체인과 수수료 시장의 측정}\label{sec:bg-fee}
+
+\citet{huang2020eosio}는 또 다른 DPoS(delegated proof of stake) 체인인 EOSIO의 비정상 행위를 측정했다. \citet{mao2025stablecoin}은 TRON 데이터 추출 파이프라인을 만들고 스테이블코인 중심의 생태계를 기술했으며, 자원 위임의 규모와 상위 참여자도 다루었다. 그러나 위임과 회수를 pairing하거나, 그 기간을 측정하거나, 위임을 이체와 연결하지는 않았다. EIP-1559 이후 Ethereum의 수수료 시장 \citep{liu2022eip1559}과 달리, TRON 위임 시장에서는 제3자가 수수료 필드가 아니라 자원의 이전을 통해 수수료를 미리 낸다.
+
+\section{데이터와 방법}\label{sec:methods}
+
+\subsection{데이터와 정의}\label{sec:data}
+
+\emph{provider}는 ENERGY를 위임하고, \emph{recipient}는 위임을 받고, \emph{sender}는 USDT를 보내고, \emph{payee}는 USDT를 받는다. 자원 계층은 성공한 \texttt{DelegateResourceContract}와 \texttt{UnDelegateResourceContract} 거래와 그 금액, 블록 높이, 서명자로 이루어진다. 이체 계층은 USDT 컨트랙트의 성공한 직접 \texttt{transfer} 호출로 이루어진다. 한 주소에서 자기 자신으로의 이체는 뺀다. 두 계층은 하나의 주소 집합을 공유한다. \ref{sec:rdh}절과 \ref{sec:sdh}절의 휴리스틱은 자원 계층만 읽는다.
+
+시간 단위는 \emph{창(window)}이다. 창 $k$는 블록 범위 $[k \cdot 200{,}000,\ (k+1) \cdot 200{,}000)$이다. TRON은 약 3초마다 블록을 만들므로 \citep{tron2018whitepaper} 한 창은 약 일주일(6.94일)이다. 창 300은 블록 60,000,000(2024-03-17 UTC)에서 시작한다. 이력이 필요한 양은 창 앞의 403,200블록(14일)인 \emph{warm-up}을 읽는다. 정의는 창 \WinFirst--\WinLast{}(\NWin{}개의 \emph{개발 창})에서 개발했고, \ref{sec:market}--\ref{sec:beyond}절은 이 창들을 보고한다. \ref{sec:confirm}절은 모든 정의를 바꾸지 않은 채 창 \CfWinFirst--\CfWinLast{}(\CfNWin{}개의 \emph{확인 창})에서 측정을 되풀이한다. 중앙값 개발 창에는 \ProvidersPerWinMed{}개 provider가 \PairsPerWinMed{}개 provider--recipient pair에 걸쳐 한 ENERGY 위임이 \DelegPerWinMed{}건 있다.
+
+\subsection{데이터에서 정하는 모든 임계값에 대한 하나의 규칙}\label{sec:otsu}
+
+이 논문에서 데이터로 정하는 모든 임계값은 Otsu 기준 \citep{otsu1979threshold}에 따른 두 집단 분할의 경계이며, 구간을 나누지 않고 계산한다. 관찰된 모든 값이 경계 후보이고, 변수의 집단 간 분산을 최대로 하는 경계를 택한다. 각 임계값은 그것이 적용되는 창에서만 계산하고 다른 어떤 창도 쓰지 않으므로, 어떤 임계값도 이후 데이터를 쓰지 않으며, 따로 밝히지 않는 한 다른 임계값에 의존하지 않는다.
+
+각 분할과 함께 그 \emph{분리도(separability)} $\eta$, 곧 집단 간 분산을 전체 분산으로 나눈 값을 보고한다. $\eta$는 $[0, 1]$에 있고 집단이 하나여도 0이 아니다. 정규분포 하나를 평균에서 나누면 $\eta = 2/\pi \approx 0.64$이고, 균등분포 하나는 $\eta = 0.75$이다. 우리는 이 두 값을 ``두 번째 집단 없음''의 기준으로 쓴다.
+
+\subsection{기간, 대여 메뉴, flash delegation}\label{sec:menu}
+
+\paragraph{Pairing} 위임이 얼마나 지속되는지 재기 위해, 같은 provider, recipient, 금액 안에서 위임과 회수를 선입선출로 pairing한다(FIFO pairing). 한 그룹의 $j$번째 회수가 그 $j$번째 열린 위임을 닫는다. Pairing은 warm-up에서 시작해 창의 끝까지 읽는다. Pairing된 회수가 없는 위임은 \emph{unpaired}이다. 옮긴 범위의 위임 가운데 중앙값 \UnpairedShareMed\%가 unpaired이다(창별 \UnpairedShareMin--\UnpairedShareMax\%). 여러 날의 기간을 관찰할 수 있도록, 기간 통계는 창을 129,600블록(4.5일) 앞으로 옮긴 범위의 위임을 쓰고, 회수는 여전히 창의 끝까지 읽는다.
+
+\paragraph{Menu} 대여 서비스는 ENERGY를 정해진 기간 단위로 판다. 우리는 대여 서비스들이 공개한 메뉴\footnote{\url{https://tronenergy.market}, \url{https://tronsave.io}. 둘 다 2026년 12월 1일 접속.}에서 후보 기간 열 개를 가져왔다. 200, 300, 600, 1,200, 3,600, 7,200, 14,400, 28,800, 57,600, 86,400블록(10분에서 3일)이다. 기간 분포가 거기서 봉우리를 가지면 그 후보는 그 창에서 \emph{선정(selected)}된다. 기간은 provider당 한 표를 그 위임들에 나누어 센다. 이 분포의 134블록과 129,600블록 사이에 log 기간의 다항식에 대한 Poisson 회귀로 기준선을 맞추되, 모든 후보의 근방(후보에 $1.5^{\pm 0.25}$를 곱한 범위)은 적합에서 가린다. 차수(1--10)는 후보 사이의 구간을 한 번에 하나씩 빼는 교차 검증으로 고른다. 후보는 (i) 그 근방의 질량이 기준선을 넘고(provider에 대한 bootstrap 2,000회 재표본으로 검정하고, 열 후보에 대해 0.05 수준에서 Benjamini--Hochberg 보정), (ii) 후보에 $1.5^{\pm 0.5}$를 곱한 범위 안에서 가장 많은 서로 다른 provider가 쓴 기간이 근방 안에 있을 때 선정된다. 창마다 중앙값 \MenuSelectedCountMed{}개 후보가 선정되었고(\MenuSelectedCountMin--\MenuSelectedCountMax), \MenuMajorityList{}블록은 창의 절반 넘게에서 선정되었다. 그림~\ref{fig:durations}는 한 창을 보여 주고, 부록에 절차 전체가 있다.
+
+\paragraph{Menuness} 기간이 선정된 후보의 근방에 있는 위임이 \emph{menu delegation}이다. provider $P$의 menuness $\mu_P$는 그 menu delegation 수를 그 위임 수(unpaired 포함)로 나눈 값이다. 임계값 $\mu_0$는 위임이 97건 이상인 provider에 대한 $\mu_P$의 Otsu 경계이다. 97건이면 비율이 95\% 수준에서 $\pm 10$\%포인트 안으로 추정된다. $\mu_P$는 모든 provider에 대해 계산하고 $\mu_0$도 모든 provider에 적용한다.
+
+\paragraph{Flash delegation} 많은 위임이 약 1분 안에 회수된다. \emph{flash boundary}는 0부터 선정된 가장 짧은 후보의 근방 위쪽 끝까지의 기간에 대한 log 기간의 Otsu 경계이며, 역시 provider당 한 표이다. 이 경계보다 짧은 위임이 \emph{flash delegation}이다. flashness $\varphi_P$는 provider의 flash delegation 수를 그 위임 수로 나눈 값이고(분모에 unpaired 포함), $\varphi_0$는 $\mu_0$와 같은 방식으로 정한다.
+
+\subsection{Controller}\label{sec:controllers}
+
+warm-up부터 창의 끝까지 누가 provider의 위임과 회수(ENERGY와 BANDWIDTH)에 서명하는지 관찰한다. \emph{controller key}는 자기 계정이 아닌 provider를 위해 서명한 키이다. 그 \emph{fleet}은 그 키가 서명해 준 provider들의 집합에, 그 키 자신의 계정이 provider이면 그 계정을 더한 것이고, 그 \emph{size}는 fleet 안의 provider 수이다. provider의 size는 그것을 포함하는 fleet들의 size 가운데 가장 큰 값이고, 어떤 fleet에도 없으면 정의되지 않는다. 임계값 $c$는 size가 있고 그 창에 ENERGY 위임이 한 건 이상 있는 provider에 대한 log size의 Otsu 경계이다. size가 $c$ 이상인 provider가 fleet provider이다. 이 정의는 관찰된 서명만 쓰고 계정 권한을 재구성하지 않는다.
+
+\subsection{Exclusivity와 Repeated Delegation Heuristic}\label{sec:rdh}
+
+창을 \BucketWidth{}블록(한 시간) 길이의 bucket으로 나눈다. provider $P$와 recipient $R$에 대해 outgoing exclusivity $\chi_{\mathrm{out}}(P, R)$는, $P$가 위임한 bucket들에 걸쳐, 그 bucket에서 $P$의 위임 가운데 $R$로 간 비율을 평균한 값이다. incoming exclusivity $\chi_{\mathrm{in}}(P, R)$는 $R$이 받은 bucket들에 걸쳐 $P$에서 온 비율을 같은 방식으로 평균한 값이다. exclusivity는 $\chi = \min(\chi_{\mathrm{out}}, \chi_{\mathrm{in}})$이고, $P$가 $R$에게 서로 다른 bucket 두 개 이상에서 위임했을 때, 곧 위임이 반복되었을 때에만 정의된다. $\chi$는 시간 단위 bucket에 걸친 비율의 평균이지 위임 건수의 비율이 아니라는 점에 유의한다.
+
+provider를 고정하면 $\chi_{\mathrm{out}}$은 그 recipient들에 걸쳐 합이 1이고, recipient를 고정하면 $\chi_{\mathrm{in}}$은 그 provider들에 걸쳐 합이 1이다. 따라서 한 provider의 recipient 가운데 많아야 하나만 $\chi_{\mathrm{out}} > 1/2$일 수 있고, 한 recipient의 provider 가운데 많아야 하나만 $\chi_{\mathrm{in}} > 1/2$일 수 있다. $\chi$가 정의되고 $\chi > 1/2$인 pair를 \emph{상호 배타적(mutually exclusive)}이라 부른다. 그러면 각 provider에는 그런 recipient가 많아야 하나, 각 recipient에는 그런 provider가 많아야 하나이므로, 상호 배타적 pair는 별 모양(star)을 이룰 수 없고, 연결 성분은 recipient이면서 provider인 주소를 통해서만 커질 수 있다.
+
+\emph{RDH pair}는 그 provider가 세 필터 가운데 어느 것에도 제거되지 않은 상호 배타적 pair이다. 세 필터는 menu($\mu_P \ge \mu_0$), flash($\varphi_P \ge \varphi_0$), fleet(size $\ge c$)이다. 옮긴 범위에 위임이 없거나 관찰된 외부 서명이 없어서 어떤 양을 얻을 수 없는 provider는 해당 필터로 제거되지 않는다.
+
+\subsection{Standing Delegation Heuristic}\label{sec:sdh}
+
+RDH에는 창 안의 위임이 필요하다. provider는 한 번 위임하고 그 위임을 그대로 둘 수도 있다. pair의 \emph{잔액(balance)}은 위임한 금액의 합에서 회수한 금액의 합을 뺀 값으로, 우리 데이터의 첫 위임 기록(블록 50,078,224)부터 누적하며, 블록 안의 거래 순서는 쓰지 않으므로 각 블록의 끝에서 평가한다. 창 $k$ 직전과 창의 모든 블록 끝에서 잔액이 양수이면 그 pair는 창 $k$에서 \emph{standing}이다. standing pair는 그 provider에게 다른 standing recipient가 없고 그 recipient에게 다른 standing provider가 없으면 \emph{exclusive}이다. \emph{SDH pair}는 그 provider가 \ref{sec:rdh}절의 세 필터를 통과하는 exclusive standing pair이다.
+
+\subsection{이체 계층과의 겹침}\label{sec:overlap-method}
+
+어떤 창들의 USDT 이체를 합쳐 놓았을 때 한 주소가 다른 주소에게 보냈거나 둘 다 공통 payee에게 보냈으면, 두 주소는 그 창들에서 \emph{연결(connected)}되어 있다. 매우 많은 sender에게서 받는 payee는 관계없는 주소들이 공유하므로, 창 안의 in-degree(서로 다른 sender 수)가 상한 $H$ 이하인 payee만 센다. $H$는 sender--payee 관계당 한 표로 본 log in-degree의 Otsu 경계이다. 각 창의 이체는 창들을 합치기 전에 그 창 자신의 $H$로 제한한다.
+
+창 $k$에서 관찰된 RDH 또는 SDH pair에 대해 (i) \emph{겹침(overlap)}, 곧 창 $k - \HistoryWindows + 1$부터 $k$까지에서 연결된 비율과, (ii) \emph{새 연결(new connection)}, 곧 그 창들에서 연결되지 않은 pair 가운데 창 $k + 1$에서 연결된 비율을 잰다. pair가 관찰되는 각 창에서 그 pair를 control pair와 비교한다. recipient를 바꾼 것 \NControls{}개와 provider를 바꾼 것 \NControls{}개로, 창 $k$에서 같은 역할을 가진(RDH에서는 어떤 위임이든 그 recipient 또는 provider, SDH에서는 어떤 standing pair든 그 recipient 또는 provider) 다른 주소를 같은 out-degree 등급에서 뽑아 바꾼다. 등급은 창 $k$에서 서로 다른 USDT payee의 수를 두 배씩 커지는 눈금(0, 1, 2--3, 4--7, \dots)으로 본 것이다. 측정은 이력 여덟 창과 다음 창을 쓸 수 있는 창 \OverlapWinFirst--\OverlapWinLast{}(\OverlapNWin{}개 창)을 덮는다. 이 창들 가운데 여러 창에서 RDH(또는 SDH) pair인 pair는 그 첫 창에서, 그 창에서 그것을 위해 뽑은 control pair와 함께 한 번만 잰다.
+
+비교를 위해, 창 $k$에 위임이 있는 모든 pair와 창 $k$의 모든 standing pair를 그것이 만족하는 조건에 따라 하나의 그룹에 배정하고(표~\ref{tab:groups}) 각 창에서 같은 방식으로 잰다. 한 창에서 pair가 \GrpMaxPairs{}개를 넘는 그룹은 비복원 무작위 추출로 그 크기까지 줄인다.
+
+\subsection{추가 온체인 기록}\label{sec:beyond-method}
+
+\ref{sec:beyond}절은 같은 pair를 네 가지 추가 기록과 비교한다. 그 가운데 둘, TRX 이체 계층과 계정 생성 또는 자금 공급은 이전에도 TRON 주소를 관계 짓는 데 쓰였다 \citep{xia2025twolayer,zheng2025dappcheat}. 관찰 창 $k$의 끝 이후의 기록은 읽지 않는다. 이체와 서명은 겹침과 같은 \HistoryWindows{}개 창에 걸쳐 읽고, 계정 생성은 블록 60,000,000부터 창 $k$의 끝까지 읽는다. 이 절의 정의는 개발 창에서 확정했다. 아래에서 \ref{sec:data}절의 이체 계층을 USDT 계층이라 부른다.
+
+\paragraph{TRX 이체} TRX 계층은 블록 60,000,000--84,999,999의 성공한 \texttt{TransferContract} 거래로 이루어지며, 한 주소에서 자기 자신으로의 이체는 뺀다. TRX 계층에서의 연결은 USDT 계층에서와 같이 정의하고, payee 상한은 각 창의 TRX 이체에서 같은 규칙으로 계산한다. 적어도 한 계층에서 연결되어 있으면 그 pair는 either layer에서 연결된 것이다. control pair는 \ref{sec:overlap-method}절과 같이 다시 뽑되, 이번에는 두 계층 모두에서 같은 out-degree 등급에서 뽑는다.
+
+\paragraph{Two hops} 두 주소가 같은 sender에게서 받았으면 \emph{common funder}가 있고, 한 주소가 중간 주소에 보내고 그 중간 주소가 다른 주소에 보냈으면 \emph{chain}이 있다. 매우 많은 payee를 가진 sender는 payee처럼 상한을 둔다. sender는 그 창에서의 out-degree가 sender--payee 관계당 한 표로 본 log out-degree의 Otsu 경계 이하일 때에만 funder로, 또는 chain의 중간 주소로 세고, 중간 주소는 payee 상한 안에도 있어야 한다. 둘 다 각 계층 안에서 평가하며, 두 이체는 서로 다른 창에 있어도 된다. pair가 either layer에서 연결되어 있거나, common funder가 있거나, chain이 있으면 \emph{two hops 이내(within two hops)}이다. 이 창들에서 either layer에서 보내거나 받은 주소는 \emph{active}이다.
+
+\paragraph{계정 생성} 성공한 \texttt{AccountCreateContract} 거래에서, 그것으로 생성된 각 계정에 대해 그것을 생성한 계정을 얻는다. pair의 한 주소가 다른 주소를 생성했거나 둘 다 같은 계정이 생성했으면 그 pair에는 creation relation이 있다. 두 번째 경우에 생성 계정은 그것이 생성한 계정 수가 그 수의 Otsu 경계(생성된 계정당 한 표) 이하일 때에만 센다.
+
+\paragraph{서명 키} TRON 계정은 다른 계정의 키가 자기 거래에 서명하도록 권한을 줄 수 있다. USDT 컨트랙트를 직접 호출하는 거래(어떤 함수를 호출하든)의 서명과 \ref{sec:controllers}절의 위임·회수의 서명에서 모든 서명의 서명 주소를 복원하고, 거래를 보낸 계정과 다른 것만 남긴다. pair는 다음 가운데 하나이면 \emph{서명 키 관계(signing-key relation)}가 있다. (i) 한 주소의 키가 다른 주소의 USDT 호출에 서명했다. (ii) 제3의 키가 두 주소 모두의 USDT 호출에 서명했다. (iii) recipient의 키가 provider의 위임 또는 회수에 서명했다. (iv) provider의 위임 또는 회수에 서명한 제3의 키가 recipient의 USDT 호출에 서명했다. 관계 (iii)과 (iv)가 provider의 위임을 읽는 것은 많은 provider가 USDT 컨트랙트를 전혀 호출하지 않기 때문이다. 제3의 키에 대해서는 그 키가 단독으로 서명한 USDT 호출만 센다. 공동 서명만 하는 키는 공동 서명 서비스의 것일 수 있기 때문이다. (i)과 (iii)에서 키는 두 주소 가운데 하나의 것이므로, 그 키가 서명해 주는 다른 계정의 수는 이 관계와 상관이 없다. (ii)와 (iv)의 제3의 키에 대해서는 상한을 두지 않는다. 개발 창에서 어떤 키도 \TlUsdtKeyLargest{}개가 넘는 계정의 USDT 호출에 서명하지 않기 때문이며, 이 두 관계는 따로 보고한다.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/f5_signers.pdf}
+\caption{서명 키의 두 가지 쓰임. (a) controller 필터는 한 키가 서명해 주는 provider의 수를 세고 큰 fleet의 provider를 제거한다. (b) 서명 키 관계는 키가 pair의 두 끝을 잇는지를 묻는다. 대부분의 경우 한 끝의 키가 다른 끝의 거래에 서명한다. 관계 (ii)와 (iv)에서는 제3의 키가 둘 모두를 위해 서명한다. 관계 (i)과 (ii)는 USDT 호출의 서명만 읽는다.}\label{fig:signers}
+\end{figure}
+
+\ref{sec:controllers}절의 controller 필터는 위임의 서명을 읽어 키를 공유하는 provider의 수를 센다. provider와 recipient 사이의 키 관계는 쓰지 않으며, 그것이 이 기록이 재는 것이다(그림~\ref{fig:signers}). 관계 (i)과 (ii)는 그 필터가 읽는 서명을 하나도 읽지 않으며, 우리는 이 둘을 따로 보고한다. controller 필터만으로 제거된 pair에 대해서도 이 관계를 보고한다.
+
+\section{위임 시장은 어디서 나뉘는가 (RQ1)}\label{sec:market}
+
+표~\ref{tab:axes}는 \ref{sec:methods}절의 모든 분할을 그 분리도와 함께 나열하고, 그림~\ref{fig:axes}는 그 가운데 여섯 개의 바탕이 되는 분포를 한 창에서 보여 주며, 그림~\ref{fig:thresholds}는 그것을 창에 걸쳐 따라간다. 보충 자료의 표~S1과~S2에 창별 값이 있다.
+
+\begin{table*}[!t]
+\centering
+\caption{창 \WinFirst--\WinLast{}에 걸친 성질별 두 집단 분할: 창에 걸친 중앙값 [최솟값, 최댓값]. 단일 집단의 기준은 $\eta = 0.64$(정규)와 $\eta = 0.75$(균등)이다.}\label{tab:axes}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{3.1cm}}
+\toprule
+성질 & 한 표의 단위 & 경계 & 분리도 $\eta$ \\
+\midrule
+Menuness $\mu_P$ & Provider (위임 $\ge 97$건) & \MuZeroMed{} [\MuZeroMin, \MuZeroMax] & \MuSepMed{} [\MuSepMin, \MuSepMax] \\
+Flashness $\varphi_P$ & Provider (위임 $\ge 97$건) & \PhiZeroMed{} [\PhiZeroMin, \PhiZeroMax] & \PhiSepMed{} [\PhiSepMin, \PhiSepMax] \\
+Incoming exclusivity $\chi_{\mathrm{in}}$ & $\chi$가 정의된 pair & \ChiInCutMed{} [\ChiInCutMin, \ChiInCutMax] & \ChiInSepMed{} [\ChiInSepMin, \ChiInSepMax] \\
+Payee in-degree & Sender--payee 관계 & \HubCapMed{} [\HubCapMin, \HubCapMax] & \HubSepMed{} [\HubSepMin, \HubSepMax] \\
+Controller size & size가 있는 provider & \CtrlCMed{} [\CtrlCMin, \CtrlCMax] & \CtrlSepMed{} [\CtrlSepMin, \CtrlSepMax] \\
+\midrule
+가장 짧은 menu 아래의 기간 (flash boundary, 블록) & Provider & \FlashBoundMed{} [\FlashBoundMin, \FlashBoundMax] & \FlashBoundSepMed{} [\FlashBoundSepMin, \FlashBoundSepMax] \\
+Outgoing exclusivity $\chi_{\mathrm{out}}$ & $\chi$가 정의된 pair & -- & \ChiOutSepMed{} [\ChiOutSepMin, \ChiOutSepMax] \\
+Provider당 recipient 수 ($\chi_{\mathrm{in}} > 1/2$인 pair) & Provider & -- & \RecipProvSepMed{} [\RecipProvSepMin, \RecipProvSepMax] \\
+Provider당 recipient 수 ($\chi_{\mathrm{in}} > 1/2$인 pair) & Provider--recipient 관계 & -- & \RecipRelSepMed{} [\RecipRelSepMin, \RecipRelSepMax] \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/f1_durations.pdf}
+\caption{창 \WinFirst{}(옮긴 범위)의 위임 기간. provider당 한 표, 로그 구간. 음영 띠: 선정된 후보의 근방. 점선: 선정되지 않은 후보. 파선: flash boundary. 세로 실선: 적합 범위의 아래쪽 끝.}\label{fig:durations}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/f2_axes.pdf}
+\caption{창 \WinFirst{}의 분포와 Otsu 경계(파선). 위: 두 집단이 뚜렷한 성질. 아래: controller size(경계선), 그리고 두 번째 집단이 없는 provider 쪽 성질 둘. 세로축과 (d), (f)의 가로축은 로그 눈금이다.}\label{fig:axes}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/f3_thresholds.pdf}
+\caption{창별 분리도와 경계. (a)에서 가로 점선은 단일 집단 기준 0.64와 0.75이다. 세로 점선은 개발 창과 확인 창을 가른다.}\label{fig:thresholds}
+\end{figure*}
+
+\paragraph{provider는 어떻게 위임하는가} menuness와 flashness는 각각 모든 창에서 provider를 두 집단으로 나누고($\eta$는 \MuSepMin--\MuSepMax{}와 \PhiSepMin--\PhiSepMax), 경계는 안정적이다(\MuZeroMin--\MuZeroMax{}와 \PhiZeroMin--\PhiZeroMax). provider는 대부분 menu 기간으로 위임하거나 거의 그러지 않으며, flash delegation도 마찬가지이다. 중앙값 창에서 menu delegation은 옮긴 범위의 전체 위임의 \MenuDelegShareMed\%, flash delegation은 \FlashDelegShareMed\%이다. flash boundary 자체는 중앙값 \FlashBoundMed{}블록(약 1분)인데 덜 뚜렷하게 정해진다. 가장 짧은 menu 아래의 기간 분포는 분리도가 \FlashBoundSepMin--\FlashBoundSepMax{}로 단일 집단 기준 근처이고, 경계는 \FlashBoundMin{}블록과 \FlashBoundMax{}블록 사이에서 움직인다. 나뉘는 것은 provider 수준의 비율이지 기간 축 위의 한 점이 아니다. 우리는 이 경계를 그 비율을 세우는 데 쓰는 flash delegation의 정의로만 유지한다.
+
+\paragraph{누가 서명하는가} 한 창에서 활동한 provider 가운데 중앙값 \ProvidersWithSizeShareMed\%가 fleet에 속한다. 곧 자기 것이 아닌 키가 그들을 위해 서명했거나 자기 키가 다른 provider를 위해 서명했다. fleet size는 작은 그룹과 큰 fleet으로 나뉘며 $\eta$는 \CtrlSepMin--\CtrlSepMax{}로, 균등 기준과 같거나 바로 위이고 아래의 $\chi_{\mathrm{out}}$의 범위와 겹친다. 그래서 우리는 fleet size를 경계선으로 다룬다. 경계 $c$는 중간 크기의 fleet이 나타남에 따라 \CtrlCMin{}과 \CtrlCMax{} 사이에서 움직인다. fleet provider는 활동한 provider의 \CtrlExclProvShareMed\%이고 위임의 \CtrlExclDelegShareMed\%를 한다.
+
+\paragraph{누구에게 제공하는가} recipient 쪽에서 보면 exclusivity는 뚜렷하게 양쪽으로 갈린다. $\chi_{\mathrm{in}}$의 $\eta$는 \ChiInSepMin--\ChiInSepMax{}이고 경계는 \ChiInCutMin--\ChiInCutMax{}로 2분의 1에 가까우므로, pair의 $\chi_{\mathrm{in}}$은 높거나 낮거나 둘 중 하나이다. provider 쪽에서 보면 이 창들에는 그런 구조가 없다. \ref{sec:confirm}절은 이후 창에서의 변화를 보고한다. $\chi_{\mathrm{out}}$의 $\eta$는 \ChiOutSepMin--\ChiOutSepMax{}이고 provider당 recipient 수는 \RecipProvSepMin--\RecipProvSepMax(provider당 한 표) 또는 \RecipRelSepMin--\RecipRelSepMax(관계당 한 표)로, 모두 단일 집단 기준 근처이다. provider당 recipient 수에는 작은 쪽과 큰 쪽 사이의 틈이 없다.
+
+요약하면, 시장은 provider가 어떻게 위임하는가에 따라, 그리고 recipient 쪽에서 본 exclusivity에 따라 나뉜다. fleet size는 경계선이다. provider의 recipient 수는 나뉘지 않는다. 우리는 $\eta$를 검정으로서가 아니라 두 기준에 비추어 기술적으로 읽는다. 따라서 데이터는 한 provider가 그럴듯하게 소유할 수 있는 주소 수에 대한 경계를 주지 않는다. provider 쪽에는 적합된 값이 아니라 뜻이 고정된 과반 조건 $\chi_{\mathrm{out}} > 1/2$를 쓴다.
+
+\section{자원 계층만으로 얻는 관계 (RQ2)}\label{sec:pairs}
+
+\begin{table}[!t]
+\centering
+\caption{창 \WinFirst--\WinLast{}에 걸친 창당 pair 수: 중앙값 [최솟값, 최댓값].}\label{tab:pairs}
+\small
+\begin{tabularx}{0.75\textwidth}{>{\raggedright\arraybackslash}Xr}
+\toprule
+ & 창당 pair 수 \\
+\midrule
+$\chi$가 정의된 pair & \PairsDefinedMed{} \\
+\quad $\chi_{\mathrm{in}} > 1/2$인 것 & \ChiInPairsMed{} \\
+\quad 상호 배타적 ($\chi > 1/2$) & \RDHMergedMed{} [\RDHMergedMin, \RDHMergedMax] \\
+\quad\quad menu / flash / fleet 필터로 제거 & \RDHMenuMed{} / \RDHFlashMed{} / \RDHFleetMed{} \\
+\quad\quad \textbf{RDH pair} & \RDHKeptMed{} [\RDHKeptMin, \RDHKeptMax] \\
+\midrule
+Standing pair & \SDHStandingMed{} \\
+\quad exclusive & \SDHExclusiveMed{} [\SDHExclusiveMin, \SDHExclusiveMax] \\
+\quad\quad 필터로 제거 & \SDHFilteredMed{} \\
+\quad\quad \textbf{SDH pair} & \SDHKeptMed{} [\SDHKeptMin, \SDHKeptMax] \\
+\midrule
+RDH이면서 SDH인 pair & \BothKeptMed{} [\BothKeptMin, \BothKeptMax] \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{반복 위임} 표~\ref{tab:pairs}에 개수가 있다. 위임이 반복된 pair 중앙값 \PairsDefinedMed{}개 가운데 \ChiInPairsMed{}개가 $\chi_{\mathrm{in}} > 1/2$이다. $\chi_{\mathrm{out}} > 1/2$까지 요구하면 \RDHMergedMed{}개가 남는다. 수십만에서 수백으로 줄어드는 것은 provider 쪽 조건 하나 때문이다. 그것이 없으면 $\chi_{\mathrm{in}} > 1/2$인 pair는 한 provider와 많은 recipient의 별 모양을 이룬다.
+
+상호 배타적 pair는 일대일이므로 필터가 제거할 것이 거의 남지 않는다. 그 가운데 중앙값 \RDHFilteredShareMed\%이다(menu 필터 \RDHMenuMed{}개, flash 필터 \RDHFlashMed{}개, fleet 필터 \RDHFleetMed{}개). 따라서 \ref{sec:market}절에서 말한 $c$의 불안정성은 여기서는 중요하지 않다.
+
+\paragraph{Standing delegation} 중앙값 \SDHStandingMed{}개 pair가 창 전체에 걸쳐 잔액을 유지하고, 그 가운데 \SDHExclusiveMed{}개가 양쪽 모두에서 exclusive이다. 이들에게는 필터가 대부분 적용되지 않는다. exclusive pair의 \SDHNoMuShareMed\%는 provider가 옮긴 범위에 위임이 없고, \SDHNoSizeShareMed\%는 provider에게 관찰된 외부 서명이 없다. provider가 관찰 범위 이전에 위임하고 그 뒤로 아무것도 하지 않았기 때문이다. 필터는 중앙값 \SDHFilteredMed{}개 pair를 제거한다. 그러므로 SDH는 사실상 ``standing이고 exclusive''이다. 필터는 아직 활동하는 소수의 provider에만 적용된다.
+
+\paragraph{서로 다른 두 집합} RDH와 SDH는 창당 중앙값 \BothKeptMed{}개 pair를 공유한다. 둘은 지속성도 다르다. 한 창의 RDH pair 가운데 \RDHPersistMed\%가 다음 창에서도 RDH pair이고, SDH에서는 \SDHPersistMed\%이다. \NWin{}개 창에 걸쳐 서로 다른 RDH pair는 \RDHDistinctPairs{}개, 서로 다른 SDH pair는 \SDHDistinctPairs{}개이다.
+
+\section{이체 기록과의 겹침 (RQ3)}\label{sec:overlap}
+
+두 휴리스틱 모두 이체를 읽지 않는다. 표~\ref{tab:overlap}는 그 pair를 이체 계층과 비교한다.
+
+\begin{table*}[!t]
+\centering
+\caption{USDT 이체 계층에서의 연결, 창 \OverlapWinFirst--\OverlapWinLast. 서로 다른 pair 각각은 그것이 관찰된 첫 창에서 한 번 센다. 겹침: 관찰 창까지의 \HistoryWindows{}개 창에서 연결됨. 새 연결: 그 창들에서 연결되지 않은 pair 가운데 다음 창에서 연결됨.}\label{tab:overlap}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X rr rr}
+\toprule
+ & \multicolumn{2}{c}{겹침} & \multicolumn{2}{c}{새 연결} \\
+ & 연결 / pair & 비율 & 연결 / pair & 비율 \\
+\midrule
+RDH pair & \OvRDHRel{} / \OvRDHN{} & \OvRDHPct\% & \NewRDHY{} / \NewRDHN{} & \NewRDHPct\% \\
+\quad control, recipient 교체 & \OvRDHCtrlRRel{} / \OvRDHCtrlRN{} & \OvRDHCtrlRPct\% & \NewRDHCtrlRY{} / \NewRDHCtrlRN{} & \NewRDHCtrlRPct\% \\
+\quad control, provider 교체 & \OvRDHCtrlPRel{} / \OvRDHCtrlPN{} & \OvRDHCtrlPPct\% & \NewRDHCtrlPY{} / \NewRDHCtrlPN{} & \NewRDHCtrlPPct\% \\
+\midrule
+SDH pair & \OvSDHRel{} / \OvSDHN{} & \OvSDHPct\% & \NewSDHY{} / \NewSDHN{} & \NewSDHPct\% \\
+\quad control, recipient 교체 & \OvSDHCtrlRRel{} / \OvSDHCtrlRN{} & \OvSDHCtrlRPct\% & \NewSDHCtrlRY{} / \NewSDHCtrlRN{} & \NewSDHCtrlRPct\% \\
+\quad control, provider 교체 & \OvSDHCtrlPRel{} / \OvSDHCtrlPN{} & \OvSDHCtrlPPct\% & \NewSDHCtrlPY{} / \NewSDHCtrlPN{} & \NewSDHCtrlPPct\% \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/f4_overlap.pdf}
+\caption{창별 이체 계층에서의 연결. (a) 이력 \HistoryWindows{}개 창에서 연결된 pair의 비율. control은 두 종류의 교체를 합친 것이다. (b) 연결되지 않은 pair 가운데 다음 창에서 연결되는 비율. 합친 control 비율(파선)은 이 눈금에서 0과 구별되지 않는다. pair는 그것이 나타나는 모든 창에서 센다. 세로 점선은 개발 창과 확인 창을 가른다.}\label{fig:overlap}
+\end{figure}
+
+\paragraph{control과의 대비} 서로 다른 pair를 한 번씩 세면, RDH pair \OvRDHN{}개의 \OvRDHPct\%와 SDH pair \OvSDHN{}개의 \OvSDHPct\%가 이력 여덟 창에서 연결되어 있고, control pair에서는 많아야 \OvRDHCtrlMaxPct\%와 \OvSDHCtrlMaxPct\%이다(표~\ref{tab:overlap}). 나타나는 모든 창에서 세면 비율은 \GrpRDHOv\%와 \GrpSDHOv\%이고, 모든 창에서 control보다 훨씬 높다(그림~\ref{fig:overlap}). 이 기준에서는 지속되는 pair가 창마다 한 번씩 세어지므로 SDH 비율이 더 낮다. 휴리스틱이 이체를 쓰지 않으므로 이 일치는 휴리스틱에 미리 들어 있는 것이 아니다.
+
+\begin{table*}[!t]
+\centering
+\caption{pair 그룹별 이체 기록에서의 연결, 창 \OverlapWinFirst--\OverlapWinLast{}를 합침(pair는 나타나는 모든 창에서 세고, 한 창에서 \GrpMaxPairs{}개를 넘는 그룹은 표본 추출). 마지막 세 열은 연결된 pair에 대한 비율이며 서로 겹칠 수 있다.}\label{tab:groups}
+\footnotesize
+\begin{tabular}{lrrrrrr}
+\toprule
+ & 창당 평균 & 연결 & 창별 & \multicolumn{3}{c}{연결된 pair 가운데 (\%)} \\
+그룹 & pair 수 & (\%) & [최소, 최대] & Provider $\to$ recipient & Recipient $\to$ provider & 공통 payee \\
+\midrule
+\multicolumn{7}{l}{\emph{창 안에 위임이 있는 pair}} \\
+RDH pair & \GrpRDHPairs & \GrpRDHOv & [\GrpRDHOvMin, \GrpRDHOvMax] & \GrpRDHPtoR & \GrpRDHRtoP & \GrpRDHCommon \\
+상호 배타적, 필터로 제거 & \GrpMergedFilteredPairs & \GrpMergedFilteredOv & [\GrpMergedFilteredOvMin, \GrpMergedFilteredOvMax] & \GrpMergedFilteredPtoR & \GrpMergedFilteredRtoP & \GrpMergedFilteredCommon \\
+$\chi_{\mathrm{out}} > 1/2$만 & \GrpOutOnlyPairs & \GrpOutOnlyOv & [\GrpOutOnlyOvMin, \GrpOutOnlyOvMax] & \GrpOutOnlyPtoR & \GrpOutOnlyRtoP & \GrpOutOnlyCommon \\
+$\chi_{\mathrm{in}} > 1/2$만 & \GrpInOnlyPairs & \GrpInOnlyOv & [\GrpInOnlyOvMin, \GrpInOnlyOvMax] & \GrpInOnlyPtoR & \GrpInOnlyRtoP & \GrpInOnlyCommon \\
+$\chi$ 정의됨, 둘 다 $1/2$ 이하 & \GrpNeitherPairs & \GrpNeitherOv & [\GrpNeitherOvMin, \GrpNeitherOvMax] & \GrpNeitherPtoR & \GrpNeitherRtoP & \GrpNeitherCommon \\
+한 bucket에서만 위임 & \GrpSinglePairs & \GrpSingleOv & [\GrpSingleOvMin, \GrpSingleOvMax] & \GrpSinglePtoR & \GrpSingleRtoP & \GrpSingleCommon \\
+\midrule
+\multicolumn{7}{l}{\emph{Standing pair}} \\
+SDH pair & \GrpSDHPairs & \GrpSDHOv & [\GrpSDHOvMin, \GrpSDHOvMax] & \GrpSDHPtoR & \GrpSDHRtoP & \GrpSDHCommon \\
+Exclusive, 필터로 제거 & \GrpExclFilteredPairs & \GrpExclFilteredOv & [\GrpExclFilteredOvMin, \GrpExclFilteredOvMax] & \GrpExclFilteredPtoR & \GrpExclFilteredRtoP & \GrpExclFilteredCommon \\
+Exclusive 아님 & \GrpNotExclPairs & \GrpNotExclOv & [\GrpNotExclOvMin, \GrpNotExclOvMax] & \GrpNotExclPtoR & \GrpNotExclRtoP & \GrpNotExclCommon \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{다른 위임 pair와의 대비} control은 주소 하나를 바꾼 것이다. 표~\ref{tab:groups}는 그 대신 휴리스틱 pair를 조건을 만족하지 않는 위임 pair와 비교한다. 한 창에 위임이 있는 모든 pair 가운데 추정 \GrpAllDelegationOv\%가 이체 기록에서 연결되어 있다(각 그룹의 표본 비율을 각 창에서의 그 크기로 가중). 따라서 위임은 그 자체만으로도 control보다 훨씬 자주 이체 연결과 함께 나타난다. 이 비율은 조건이 하나씩 더해질수록 올라간다. 어느 쪽에서도 exclusive가 아닌 반복 pair의 \GrpNeitherOv\%에서 RDH pair의 \GrpRDHOv\%로, exclusive가 아닌 standing pair의 \GrpNotExclOv\%에서 SDH pair의 \GrpSDHOv\%로 올라간다.
+
+recipient 쪽 조건만 만족하는 pair는 \GrpInOnlyOv\%에서 연결되어 있고, 창에 따른 범위가 넓다(\GrpInOnlyOvMin--\GrpInOnlyOvMax\%). 그 연결은 휴리스틱 pair의 연결과 종류가 다르다. \GrpInOnlyPtoR\%가 provider에서 recipient로의 USDT 이체를 포함하고 \GrpInOnlyCommon\%가 공통 payee를 포함하는데, RDH pair에서는 \GrpRDHPtoR\%와 \GrpRDHCommon\%, SDH pair에서는 \GrpSDHPtoR\%와 \GrpSDHCommon\%이다. 이 그룹은 휴리스틱 pair보다 훨씬 크지만(창당 연결된 pair 약 \GrpInOnlyConnectedPerWin{}개), 그 연결된 pair는 집중되어 있다. 중앙값 창의 표본 pair 가운데 다섯 provider가 \GrpInOnlyTopFiveMed\%를 차지하고, \GrpInOnlyFlashShare\%는 flashness 임계값 $\varphi_0$를 넘는 provider의 것이다. 휴리스틱은 이 그룹을 다루지 않는다(\ref{sec:limitations}절). 표~\ref{tab:groups}는 pair를 나타나는 모든 창에서 세므로, 그 RDH와 SDH 행은 표~\ref{tab:overlap}와 다르다.
+
+\paragraph{새 연결은 드물다} 이력 여덟 창에서 연결이 없는 서로 다른 pair 가운데, RDH pair의 \NewRDHPct\%(\NewRDHN{}개 중 \NewRDHY{}개)와 SDH pair의 \NewSDHPct\%(\NewSDHN{}개 중 \NewSDHY{}개)가 다음 창에서 연결되었고, control에서는 많아야 \NewRDHCtrlMaxPct\%와 \NewSDHCtrlMaxPct\%이다. 새 RDH 연결 \NewRDHY{}개 가운데 \NewRDHDirect{}개가 직접 이체를 포함하고(recipient에서 provider로만 \NewRDHRecipToProv{}개, provider에서 recipient로만 \NewRDHProvToRecip{}개, 양방향 \NewRDHBothDir{}개) \NewRDHCommonOnly{}개는 공통 payee뿐이다. SDH 연결 \NewSDHY{}개 가운데 \NewSDHDirect{}개가 직접 이체를 포함하고(\NewSDHRecipToProv, \NewSDHProvToRecip, \NewSDHBothDir) \NewSDHCommonOnly{}개는 공통 payee뿐이다.
+
+\paragraph{대부분의 pair에는 USDT 연결이 없다} RDH pair의 \OvRDHUnconnPct\%와 SDH pair의 \OvSDHUnconnPct\%는 여덟 창에서 우리 정의에 따른 연결이 없고, 그 거의 전부가 다음 창에서도 연결을 얻지 않는다. 이 정의는 직접 USDT 이체와 공통 payee를 다룬다. \ref{sec:beyond}절은 TRX 이체, common funder, two-hop 경로를 더한다. 더 이전의 이력은 살펴보지 않는다(\ref{sec:limitations}절). 그 범위 안에서 USDT 이체는 이 pair에 대해 찬성하는 증거도 반대하는 증거도 주지 않는다.
+
+\section{USDT 이체를 넘어서 (RQ4)}\label{sec:beyond}
+
+\ref{sec:overlap}절에서 대부분의 pair는 USDT 연결 없이 남았다. 표~\ref{tab:beyond}는 \ref{sec:beyond-method}절의 기록을 한 번에 하나씩 더한다. pair는 표~\ref{tab:overlap}의 것이고, control은 다시 뽑는다.
+
+\begin{table*}[!t]
+\centering
+\caption{표~\ref{tab:overlap}의 pair를 추가 기록에 비춘 것. 개발 창(창 \TlWinFirst--\TlWinLast)과 확인 창(창 \CfTlWinFirst--\CfTlWinLast). 서로 다른 pair 각각은 그것이 관찰된 첫 창에서, 그 창에서 그것을 위해 뽑은 control과 함께 한 번 센다. 비율은 그 열의 pair에 대한 백분율이고, 마지막 다섯 행은 pair의 개수이다.}\label{tab:beyond}
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X rrrr rrrr}
+\toprule
+ & \multicolumn{4}{c}{개발} & \multicolumn{4}{c}{확인} \\
+ & RDH & Control & SDH & Control & RDH & Control & SDH & Control \\
+\midrule
+Pair 수 & \TlRDHN & \TlRDHCtrlN & \TlSDHN & \TlSDHCtrlN & \CfTlRDHN & \CfTlRDHCtrlN & \CfTlSDHN & \CfTlSDHCtrlN \\
+\midrule
+USDT에서 연결 (\%) & \TlRDHUsdtPct & \TlRDHCtrlUsdtPct & \TlSDHUsdtPct & \TlSDHCtrlUsdtPct & \CfTlRDHUsdtPct & \CfTlRDHCtrlUsdtPct & \CfTlSDHUsdtPct & \CfTlSDHCtrlUsdtPct \\
+TRX에서 연결 (\%) & \TlRDHTrxPct & \TlRDHCtrlTrxPct & \TlSDHTrxPct & \TlSDHCtrlTrxPct & \CfTlRDHTrxPct & \CfTlRDHCtrlTrxPct & \CfTlSDHTrxPct & \CfTlSDHCtrlTrxPct \\
+\quad 직접 TRX 이체 있음 (\%) & \TlRDHTrxDirectPct & \TlRDHCtrlTrxDirectPct & \TlSDHTrxDirectPct & \TlSDHCtrlTrxDirectPct & \CfTlRDHTrxDirectPct & \CfTlRDHCtrlTrxDirectPct & \CfTlSDHTrxDirectPct & \CfTlSDHCtrlTrxDirectPct \\
+Either layer에서 연결 (\%) & \TlRDHAnyPct & \TlRDHCtrlAnyPct & \TlSDHAnyPct & \TlSDHCtrlAnyPct & \CfTlRDHAnyPct & \CfTlRDHCtrlAnyPct & \CfTlSDHAnyPct & \CfTlSDHCtrlAnyPct \\
+Two hops 이내 (\%) & \TlRDHWithinTwoPct & \TlRDHCtrlWithinTwoPct & \TlSDHWithinTwoPct & \TlSDHCtrlWithinTwoPct & \CfTlRDHWithinTwoPct & \CfTlRDHCtrlWithinTwoPct & \CfTlSDHWithinTwoPct & \CfTlSDHCtrlWithinTwoPct \\
+Two hops 이내가 아님 (\%) & \TlRDHBeyondTwoPct & \TlRDHCtrlBeyondTwoPct & \TlSDHBeyondTwoPct & \TlSDHCtrlBeyondTwoPct & \CfTlRDHBeyondTwoPct & \CfTlRDHCtrlBeyondTwoPct & \CfTlSDHBeyondTwoPct & \CfTlSDHCtrlBeyondTwoPct \\
+\midrule
+Two hops 이내가 아님, 두 끝 모두 active & \TlRDHBeyondActiveN & \TlRDHCtrlBeyondActiveN & \TlSDHBeyondActiveN & \TlSDHCtrlBeyondActiveN & \CfTlRDHBeyondActiveN & \CfTlRDHCtrlBeyondActiveN & \CfTlSDHBeyondActiveN & \CfTlSDHCtrlBeyondActiveN \\
+Creation relation & \TlRDHCreatedN & \TlRDHCtrlCreatedN & \TlSDHCreatedN & \TlSDHCtrlCreatedN & \CfTlRDHCreatedN & \CfTlRDHCtrlCreatedN & \CfTlSDHCreatedN & \CfTlSDHCtrlCreatedN \\
+서명 키 관계, (i) 또는 (ii) & \TlRDHSignerUsdtOnlyN & \TlRDHCtrlSignerUsdtOnlyN & \TlSDHSignerUsdtOnlyN & \TlSDHCtrlSignerUsdtOnlyN & \CfTlRDHSignerUsdtOnlyN & \CfTlRDHCtrlSignerUsdtOnlyN & \CfTlSDHSignerUsdtOnlyN & \CfTlSDHCtrlSignerUsdtOnlyN \\
+서명 키 관계, 어느 것이든 & \TlRDHSignerN & \TlRDHCtrlSignerN & \TlSDHSignerN & \TlSDHCtrlSignerN & \CfTlRDHSignerN & \CfTlRDHCtrlSignerN & \CfTlSDHSignerN & \CfTlSDHCtrlSignerN \\
+\quad 그 가운데 two hops 이내가 아닌 것 & \TlRDHBeyondTwoSignerN & \TlRDHCtrlBeyondTwoSignerN & \TlSDHBeyondTwoSignerN & \TlSDHCtrlBeyondTwoSignerN & \CfTlRDHBeyondTwoSignerN & \CfTlRDHCtrlBeyondTwoSignerN & \CfTlSDHBeyondTwoSignerN & \CfTlSDHCtrlBeyondTwoSignerN \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\paragraph{TRX 이체} RDH pair의 \TlRDHTrxPct\%와 SDH pair의 \TlSDHTrxPct\%가 TRX 계층에서 연결되어 있어 USDT 계층에서보다 조금 많고, either layer에서는 \TlRDHAnyPct\%와 \TlSDHAnyPct\%이며, control에서는 \TlRDHCtrlAnyPct\%와 \TlSDHCtrlAnyPct\%이다. TRX payee 상한은 모든 창에서 분리되지는 않는다($\eta$는 \TlTrxPayeeCapSepMin{}에서 \TlTrxPayeeCapSepMax{} 사이, 중앙값 \TlTrxPayeeCapSepMed). 그래서 표~\ref{tab:beyond}는 상한을 쓰지 않는 직접 TRX 이체가 있는 비율도 준다. TRX 연결 대신 그것을 쓰면 \TlRDHAnyTrxDirectPct\%와 \TlSDHAnyTrxDirectPct\%가 either layer에서 연결되어 있다. 직접 TRX 이체는 RDH pair의 \TlRDHTrxPtoRPct\%에서 provider에서 recipient로, \TlRDHTrxRtoPPct\%에서 recipient에서 provider로 간다(SDH pair에서는 \TlSDHTrxPtoRPct\%와 \TlSDHTrxRtoPPct\%).
+
+\paragraph{Two hops} funder 상한은 분리된다($\eta$는 USDT에서 \TlUsdtFunderCapSepMin{} 이상, TRX에서 \TlTrxFunderCapSepMin{} 이상). common funder와 chain은 RDH pair의 \TlRDHTwoHopAddedPct\%와 SDH pair의 \TlSDHTwoHopAddedPct\%를 더해, \TlRDHWithinTwoPct\%와 \TlSDHWithinTwoPct\%가 two hops 이내가 되고, control에서는 \TlRDHCtrlWithinTwoPct\%와 \TlSDHCtrlWithinTwoPct\%이다. 나머지 RDH pair \TlRDHBeyondTwoN{}개(\TlRDHBeyondTwoPct\%)와 SDH pair \TlSDHBeyondTwoN{}개(\TlSDHBeyondTwoPct\%)는 그렇지 않다. 그 가운데 \TlRDHBeyondInactiveN{}개와 \TlSDHBeyondInactiveN{}개에서는 한 주소가 이 창들 동안 어느 계층에서도 보내거나 받지 않아서 이체 경로가 있을 수 없었다. 나머지 \TlRDHBeyondActiveN{}개와 \TlSDHBeyondActiveN{}개에서는 두 주소 모두 active였다.
+
+\paragraph{계정 생성} RDH pair \TlRDHCreatorKnownN{}개와 SDH pair \TlSDHCreatorKnownN{}개에서 적어도 한 주소의 생성 계정을 안다. 블록 60,000,000 이전에 생성된 계정은 다루지 않는다. 이 가운데 \TlRDHCreatedN{}개와 \TlSDHCreatedN{}개에 creation relation이 있고, 그 가운데 \TlRDHProviderCreatedRecipientN{}개와 \TlSDHProviderCreatedRecipientN{}개는 provider가 recipient를 생성했기 때문이다. 생성 계정을 아는 control pair에서는 \TlRDHCtrlCreatorKnownN{}개 중 \TlRDHCtrlCreatedN{}개, \TlSDHCtrlCreatorKnownN{}개 중 \TlSDHCtrlCreatedN{}개이다. 생성 계정에 대한 상한은 경계선이다($\eta$는 \TlCreatorCapSepMin{}에서 \TlCreatorCapSepMax{} 사이). 이 상한은 같은 생성자의 경우에만 관계되며, 그 경우는 \TlRDHSameCreatorN{}개와 \TlSDHSameCreatorN{}개 pair에서 일어난다. 이 pair 가운데 \TlRDHBeyondTwoCreatedN{}개와 \TlSDHBeyondTwoCreatedN{}개는 two hops 이내가 아니다.
+
+\paragraph{서명 키} RDH pair \TlRDHSignerN{}개(\TlRDHSignerPct\%)와 SDH pair \TlSDHSignerN{}개(\TlSDHSignerPct\%)에 서명 키 관계가 있고, control pair에서는 \TlRDHCtrlN{}개 중 \TlRDHCtrlSignerN{}개, \TlSDHCtrlN{}개 중 \TlSDHCtrlSignerN{}개이다. USDT 서명만 읽는 관계 (i)과 (ii)만으로는 \TlRDHSignerUsdtOnlyN{}개와 \TlSDHSignerUsdtOnlyN{}개이고, control pair에서는 \TlRDHCtrlSignerUsdtOnlyN{}개와 \TlSDHCtrlSignerUsdtOnlyN{}개이다. 거의 모든 관계가 직접적이다. provider의 키가 recipient의 USDT 호출에 서명한 pair가 \TlRDHSignerPtoRN{}개와 \TlSDHSignerPtoRN{}개이고, recipient의 키가 provider의 위임에 서명한 것이 \TlRDHSignerRtoPDelegationN{}개와 \TlSDHSignerRtoPDelegationN{}개, provider의 USDT 호출에 서명한 것이 \TlRDHSignerRtoPN{}개와 \TlSDHSignerRtoPN{}개이다. 제3의 키는 (ii)에서 \TlRDHSignerCommonN{}개와 \TlSDHSignerCommonN{}개 pair, (iv)에서 \TlRDHSignerProviderKeyN{}개와 \TlSDHSignerProviderKeyN{}개 pair에 나타난다.
+
+이 관계가 드문 것은 다른 키가 서명해 주는 계정이 적기 때문이다. recipient의 USDT 호출이 다른 계정의 키의 서명을 지닌 pair는 RDH \TlRDHSignerSeenN{}개, SDH \TlSDHSignerSeenN{}개이다. 그 가운데 \TlRDHSignerSeenPtoRPct\%와 \TlSDHSignerSeenPtoRPct\%에서 그 키가 provider의 것이고, 그런 recipient를 가진 control pair에서는 \TlRDHCtrlSignerSeenN{}개 중 \TlRDHCtrlSignerPtoRN{}개, \TlSDHCtrlSignerSeenN{}개 중 \TlSDHCtrlSignerPtoRN{}개이다. 서명 키 관계가 있는 pair 가운데 \TlRDHBeyondTwoSignerN{}개(\TlRDHSignerBeyondTwoPct\%)와 \TlSDHBeyondTwoSignerN{}개(\TlSDHSignerBeyondTwoPct\%)는 two hops 이내가 아니고, 그 가운데 \TlRDHBeyondTwoSignerUsdtOnlyN{}개와 \TlSDHBeyondTwoSignerUsdtOnlyN{}개는 (i) 또는 (ii)에 따른 것이다. 키는 두 계정을 잇는데 이체 그래프는 잇지 않는다. 이 관계는 two hops 밖에서 안에서보다 덜 자주 나타난다. controller 필터만으로 제거된 pair 가운데, 모든 창에서 세어, RDH는 \TlRDHFleetRemovedN{}개 중 \TlRDHFleetRemovedSignerN{}개, SDH는 \TlSDHFleetRemovedN{}개 중 \TlSDHFleetRemovedSignerN{}개에 서명 키 관계가 있고, 그 가운데 \TlRDHFleetRemovedSignerUsdtOnlyN{}개와 \TlSDHFleetRemovedSignerUsdtOnlyN{}개는 (i) 또는 (ii)에 따른 것이다. 이 필터는 이 관계가 있는 pair도, 없는 pair도 제거한다.
+
+\section{이후 창에서의 확인}\label{sec:confirm}
+
+정의를 하나도 바꾸지 않고 창 \CfWinFirst--\CfWinLast{}에서 \ref{sec:market}--\ref{sec:beyond}절을 되풀이했다. 모든 임계값은 이번에도 그 자신의 창에서 계산한다. 표~\ref{tab:confirm}는 두 기간을 나란히 놓고, 그림~\ref{fig:thresholds}와~\ref{fig:overlap}, 보충 자료의 표~S1과~S2가 모든 창을 보여 준다.
+
+\begin{table}[!t]
+\centering
+\caption{개발 창과 확인 창. 분리도 $\eta$: 창에 걸친 중앙값 [최솟값, 최댓값]. 겹침 행은 서로 다른 pair를 한 번씩 센다.}\label{tab:confirm}
+\small
+\begin{tabularx}{0.85\textwidth}{>{\raggedright\arraybackslash}Xrr}
+\toprule
+ & 개발 & 확인 \\
+\midrule
+창 & \WinFirst--\WinLast & \CfWinFirst--\CfWinLast \\
+창당 provider 수 (중앙값) & \ProvidersPerWinMed & \CfProvidersPerWinMed \\
+\midrule
+$\eta$, menuness & \MuSepMed{} [\MuSepMin, \MuSepMax] & \CfMuSepMed{} [\CfMuSepMin, \CfMuSepMax] \\
+$\eta$, flashness & \PhiSepMed{} [\PhiSepMin, \PhiSepMax] & \CfPhiSepMed{} [\CfPhiSepMin, \CfPhiSepMax] \\
+$\eta$, $\chi_{\mathrm{in}}$ & \ChiInSepMed{} [\ChiInSepMin, \ChiInSepMax] & \CfChiInSepMed{} [\CfChiInSepMin, \CfChiInSepMax] \\
+$\eta$, payee in-degree & \HubSepMed{} [\HubSepMin, \HubSepMax] & \CfHubSepMed{} [\CfHubSepMin, \CfHubSepMax] \\
+$\eta$, controller size & \CtrlSepMed{} [\CtrlSepMin, \CtrlSepMax] & \CfCtrlSepMed{} [\CfCtrlSepMin, \CfCtrlSepMax] \\
+$\eta$, provider당 recipient 수 & \RecipProvSepMed{} [\RecipProvSepMin, \RecipProvSepMax] & \CfRecipProvSepMed{} [\CfRecipProvSepMin, \CfRecipProvSepMax] \\
+$\eta$, flash boundary & \FlashBoundSepMed{} [\FlashBoundSepMin, \FlashBoundSepMax] & \CfFlashBoundSepMed{} [\CfFlashBoundSepMin, \CfFlashBoundSepMax] \\
+$\eta$, $\chi_{\mathrm{out}}$ & \ChiOutSepMed{} [\ChiOutSepMin, \ChiOutSepMax] & \CfChiOutSepMed{} [\CfChiOutSepMin, \CfChiOutSepMax] \\
+\midrule
+창당 RDH pair 수 (중앙값) & \RDHKeptMed & \CfRDHKeptMed \\
+창당 SDH pair 수 (중앙값) & \SDHKeptMed & \CfSDHKeptMed \\
+\midrule
+RDH: 측정한 서로 다른 pair & \OvRDHN & \CfOvRDHN \\
+\quad 이력에서 연결 & \OvRDHPct\% & \CfOvRDHPct\% \\
+\quad control, 많아야 & \OvRDHCtrlMaxPct\% & \CfOvRDHCtrlMaxPct\% \\
+\quad 새 연결 & \NewRDHPct\% & \CfNewRDHPct\% \\
+\quad control, 많아야 & \NewRDHCtrlMaxPct\% & \CfNewRDHCtrlMaxPct\% \\
+SDH: 측정한 서로 다른 pair & \OvSDHN & \CfOvSDHN \\
+\quad 이력에서 연결 & \OvSDHPct\% & \CfOvSDHPct\% \\
+\quad control, 많아야 & \OvSDHCtrlMaxPct\% & \CfOvSDHCtrlMaxPct\% \\
+\quad 새 연결 & \NewSDHPct\% & \CfNewSDHPct\% \\
+\quad control, 많아야 & \NewSDHCtrlMaxPct\% & \CfNewSDHCtrlMaxPct\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{유지되는 것} menuness, flashness, incoming exclusivity, payee in-degree는 전과 같이 분리되고, controller size는 경계선에 머물며, provider당 recipient 수는 두 번째 집단이 없는 채로 남는다($\eta$가 0.75를 넘는 창은 \CfNWin{}개 중 \CfRecipProvSepAboveRef{}개). 휴리스틱은 창당 중앙값 RDH pair \CfRDHKeptMed{}개와 SDH pair \CfSDHKeptMed{}개를 낸다. 서로 다른 pair 가운데 \CfOvRDHPct\%(RDH)와 \CfOvSDHPct\%(SDH)가 이체 기록에서 연결되어 있고, control에서는 많아야 \CfOvCtrlMaxPct\%이다. \CfOvRDHUnconnPct\%와 \CfOvSDHUnconnPct\%는 연결되어 있지 않고, 그 가운데 \CfNewRDHPct\%와 \CfNewSDHPct\%가 다음 창에서 연결되며, control에서는 많아야 \CfNewCtrlMaxPct\%이다. 표~\ref{tab:groups}의 비교 그룹의 순서도 같다. 모든 창에서 세어, 어느 쪽에서도 exclusive가 아닌 반복 pair는 \CfGrpNeitherOv\%, recipient 쪽 조건만 만족하는 pair는 \CfGrpInOnlyOv\%, RDH pair는 \CfGrpRDHOv\%에서 연결되어 있다. exclusive가 아닌 standing pair는 \CfGrpNotExclOv\%, SDH pair는 \CfGrpSDHOv\%이다. 휴리스틱 pair의 모든 비율은 개발 창에서보다 낮다.
+
+\ref{sec:beyond}절의 추가 기록도 같은 그림을 준다(표~\ref{tab:beyond}, 오른쪽). RDH pair \CfTlRDHN{}개의 \CfTlRDHWithinTwoPct\%와 SDH pair \CfTlSDHN{}개의 \CfTlSDHWithinTwoPct\%가 two hops 이내이고, control에서는 \CfTlRDHCtrlWithinTwoPct\%와 \CfTlSDHCtrlWithinTwoPct\%이다. two hops 밖의 RDH pair 비율은 전보다 높고(\TlRDHBeyondTwoPct\%에 대해 \CfTlRDHBeyondTwoPct\%), SDH pair의 비율은 거의 같다(\TlSDHBeyondTwoPct\%에 대해 \CfTlSDHBeyondTwoPct\%). RDH pair \CfTlRDHSignerN{}개(\CfTlRDHSignerPct\%)와 SDH pair \CfTlSDHSignerN{}개(\CfTlSDHSignerPct\%)에 서명 키 관계가 있고, control pair에서는 \CfTlRDHCtrlSignerN{}개와 \CfTlSDHCtrlSignerN{}개이다(관계 (i)과 (ii)로는 \CfTlRDHCtrlSignerUsdtOnlyN{}개와 \CfTlSDHCtrlSignerUsdtOnlyN{}개). 이 pair 가운데 \CfTlRDHSignerBeyondTwoPct\%와 \CfTlSDHSignerBeyondTwoPct\%는 two hops 이내가 아니다. 한 창에서 한 키가 USDT 호출에 서명해 주는 계정 수의 최댓값은 \CfTlUsdtKeyLargest{}이다.
+
+\paragraph{바뀌는 것} 창당 provider 수의 중앙값은 \ProvidersPerWinMed{}에서 \CfProvidersPerWinMed{}로 늘고(언제인지는 그림~\ref{fig:thresholds}), \ref{sec:market}절의 두 진술은 그대로 이어지지 않는다. $\chi_{\mathrm{out}}$의 분리도는 확인 창 \CfNWin{}개 중 \CfChiOutSepAboveRef{}개에서 0.75를 넘고(개발 창 \NWin{}개 중 \ChiOutSepAboveRef{}개) \CfChiOutSepMax{}에 이른다. flash boundary의 분리도는 \CfFlashBoundSepAboveRef{}개에서 그것을 넘는다(\FlashBoundSepAboveRef). provider 쪽 조건만 만족하는 pair는 창당 평균 \CfGrpOutOnlyPairs{}개이고(전에는 \GrpOutOnlyPairs) \CfGrpOutOnlyOv\%에서 연결되어 있다(전에는 \GrpOutOnlyOv\%). 그러므로 outgoing exclusivity와 flash boundary에 두 번째 집단이 없다는 것은 개발 기간에 대한 발견이지 일반적인 발견이 아니다. 두 휴리스틱 모두 이 두 분리도를 쓰지 않는다. 과반 조건 $\chi_{\mathrm{out}} > 1/2$는 개발 창에서 확정했고 바꾸지 않고 적용한다.
+
+\section{논의}\label{sec:discussion}
+
+\subsection{TRON 조사에 대한 함의}\label{sec:implications}
+
+\paragraph{위임만으로는 소유의 증거가 아니다} $\chi_{\mathrm{in}} > 1/2$인 pair는 흔하다. 창당 중앙값 \ChiInPairsMed{}개 pair가 그렇고, 그 가운데 천에 하나 미만만 $\chi_{\mathrm{out}} > 1/2$이기도 하다.
+
+\paragraph{위임을 증거로 쓰기 전에 확인할 것} 시장이 나뉘는 성질들이 절차를 준다. provider가 menu 기간이나 flash 기간으로 위임하는지, 그 거래가 다른 많은 계정과 공유하는 키로 서명되는지, 그 관계가 양쪽에서 exclusive인지이다. 다른 standing 상대가 없는 두 주소 사이에 일주일 내내 유지된 위임 잔액은 두 번째의 독립된 경우이다.
+
+\paragraph{위임에서 얻은 pair는 포렌식 후보이다} 이미 USDT와 TRX 이체 그래프를 가진 조사자에게 이렇게 찾은 pair는 두 경우 가운데 하나에 든다. 두 주소가 서로 two hops 이내에 있어서, 위임이 이체 그래프가 쓰지 않는 계층에서 그 관계를 뒷받침하는 경우이다. 아니면 그렇지 않아서, 이체 그래프가 그 pair의 흔적을 주지 않는 경우이다. 두 번째 경우는 RDH pair의 약 3분의 1과 SDH pair의 절반에 해당한다. 그 일부에서는 한 주소가 이체를 전혀 하지 않았다(\ref{sec:beyond}절). 이 pair는 후보이지 발견이 아니다. 우리가 이에 대해 말할 수 있는 것은 두 측정으로 한정된다. 서명 키가 두 계정을 잇는 pair가 휴리스틱이 고르는 pair 가운데 나타나고, 그런 pair는 two hops 안뿐 아니라 밖에서도, 덜 자주이기는 하지만, 나타난다. 주어진 후보가 그런 pair인지는 사례별로 확인해야 한다.
+
+\subsection{한계}\label{sec:limitations}
+
+\paragraph{정답이 없다} 우리에게는 entity 라벨이 없다. 이체 및 생성 기록과의 겹침은 겹치는 pair가 관계되어 있음을 보여 주는 것이지 소유자가 같음을 보여 주는 것이 아니다. 서명 키 관계는 여기서 한 계정이 다른 계정을 대신해 행동하는 유일한 기록이며, 백 개 가운데 한 개꼴의 pair에서 관찰된다. 그것은 다른 pair 가운데 몇 개가 같은 종류인지 알려 주지 않는다.
+
+\paragraph{직접 이체는 지불일 수 있다} 새 연결의 대부분은 직접 이체이고, recipient에서 provider로 가는 것이 더 많다. 그런 이체는 한 소유자가 자금을 옮기는 것과도, recipient가 ENERGY 값을 치르는 것과도 양립한다. 필터로 제거된 상호 배타적 pair도 \GrpMergedFilteredOv\%에서 연결되어 있고, 그 가운데 \GrpMergedFilteredRtoP\%가 recipient에서 provider로의 이체를 갖는다. \ref{sec:beyond}절의 직접 TRX 이체도 마찬가지이다. ENERGY 값을 TRX로 치를 수 있기 때문이다. 따라서 이체 연결은 소유와 거래를 가르지 않는다.
+
+\paragraph{휴리스틱 밖의 pair} 일대일 조건은 한 provider가 많은 recipient에게 제공하는 pair를 빼놓는다. 표~\ref{tab:groups}는 그 일부가 이체에서 연결되어 있고, 대부분 provider에서 recipient로의 이체에 의한 것임을 보여 준다. 우리는 이 pair를 해석하거나 병합하지 않는다. \ref{sec:market}절은 provider의 recipient 수에 대한 경계를 찾지 못했다.
+
+\paragraph{한 계열의 control} control은 역할과 관찰 창에서의 out-degree를 맞춘 것이다. 이체 그래프에서의 거리를 맞춘 control, 예컨대 three hops 이내의 pair는 더 엄격한 비교가 될 것이고 새 연결에서의 대비를 낮출 것이다.
+
+\paragraph{이력의 길이} 연결은 여덟 창(약 56일)에 걸쳐 확인한다. standing delegation은 그보다 오래된 경우가 많으므로, 연결되지 않은 것으로 센 pair 가운데 일부는 더 이전에 거래했을 수 있다.
+
+\paragraph{기록의 범위} 서명은 키가 쓰였을 때에만 그 키를 보여 준다. 어떤 계정에 대해 권한을 받았지만 우리 기간에 그 계정의 USDT 호출이나 위임에 한 번도 서명하지 않은 키는 관찰되지 않는다. 쓰였든 아니든 권한 받은 키를 나열하는 계정 권한 기록이 있으면 그것을 보여 주겠지만, 우리는 그 기록을 갖고 있지 않았다. TRX 이체의 서명과 다른 컨트랙트 호출의 서명은 읽지 않았다. TRX 계층에는 \texttt{TransferContract} 거래만 있고 TRC-10 토큰의 이체나 내부 이체는 없으며, 계정 생성은 블록 60,000,000부터만 알므로, 더 오래된 계정에 처음 자금을 넣은 계정은 살펴보지 않는다.
+
+\paragraph{창} \ref{sec:market}--\ref{sec:beyond}절은 정의를 개발한 창을 보고한다. 특히 SDH의 exclusivity 조건은 그 창들에서의 결과를 살펴본 뒤 확정했다. \ref{sec:confirm}절은 이후 창에서 측정을 되풀이한다. 임계값은 모든 창에서 다시 계산하므로, 확인이 시험하는 것은 정의이지 고정된 임계값이 아니다.
+
+\paragraph{잔액에는 전체 이력이 필요하다} SDH에는 각 창의 시작 시점의 위임 잔액이 필요하고, 따라서 Stake~2.0이 시작된 이후의 모든 위임 기록이 필요하다. 이전 스테이킹 방식의 위임은 세지 않으므로, 여기서 exclusive인 pair에게 그쪽을 통한 다른 standing 상대가 있을 수 있다. 기간과 RDH에는 warm-up만 필요하다.
+
+\section{결론}\label{sec:conclusion}
+
+데이터에서 정하는 모든 임계값을 각 창 하나에서 단일 규칙으로 정해 TRON ENERGY 위임 시장을 측정했다. provider는 menu 방식과 flash 방식의 위임에 따라 두 집단으로 나뉜다. 서명 키를 공유하는 fleet의 size는 경계선이고, provider가 제공하는 recipient의 수는 나뉘지 않는다. 자원 계층만 읽는 두 휴리스틱, 곧 반복되는 exclusive 위임에 대한 것과 standing delegation에 대한 것은 일대일 pair를 내며, 이 pair는 조건을 맞춘 control보다, 그리고 exclusive가 아닌 위임 pair보다 훨씬 자주 USDT 이체 기록에서 연결되어 있다. 같은 비교가 이 신호의 한계를 보여 준다. pair의 \OvRDHPct\%와 \OvSDHPct\%는 이체가 보여 주는 연결을 되풀이하고, 연결이 없는 pair는 다음 창에서 \NewRDHPct\%와 \NewSDHPct\%의 비율로 연결을 얻으며, 나머지는 우리 정의에 따른 USDT 연결이 없다. TRX 이체, common funder, two-hop 경로를 더하면 RDH pair의 \TlRDHBeyondTwoPct\%와 SDH pair의 \TlSDHBeyondTwoPct\%가 이체 그래프의 two hops 밖에 있고, 백 개 가운데 한 개꼴의 pair에서 서명 키가 두 계정을 이으며, 이는 two hops 안에서, 그리고 덜 자주 밖에서도 나타난다. 우리는 위임에서 얻은 pair를 포렌식 후보로 읽는다. 절반 이상의 경우에 이체 그래프도 보여 주고 나머지에서는 보여 주지 않는 단서이다. 정의를 바꾸지 않은 이후 창 \CfNWin{}개에서 pair 수와 control과의 대비는 더 낮은 비율로 유지되고, 개발 창에서 두 번째 집단이 없던 outgoing exclusivity는 그 대부분에서 분리된다.
+
+\appendix
+
+\section*{부록: Menu 선정}\label{app:menu}
+
+각 창에 대해, $n_{P,d}$를 옮긴 범위에서 provider $P$의 기간 $d$블록인 위임 수, $n_P$를 그 위임 수(unpaired 포함)라 하자. 기간 분포는 $m(d) = \sum_P n_{P,d} / n_P$이므로, 각 provider는 많아야 한 표를 기여한다.
+
+\paragraph{근방} 인접한 후보 사이의 가장 작은 비는 1.5이다. 후보 $c$의 근방은 $[c \cdot 1.5^{-1/4},\ c \cdot 1.5^{1/4}]$(0.904$c$에서 1.107$c$)이고, 탐색 범위는 $[c \cdot 1.5^{-1/2},\ c \cdot 1.5^{1/2}]$(0.816$c$에서 1.225$c$)이다. 적합 범위 134블록에서 129,600블록은 가장 작은 후보를 1.5로 나눈 값에서 가장 큰 후보에 1.5를 곱한 값까지이다.
+
+\paragraph{기준선} 적합 범위 안에서 열 개의 근방 모두의 밖에 있는 모든 정수 $d$에서의 $m(d)$를, $\log d$의 다항식에 대한 log 연결 Poisson 회귀로 맞춘다. 차수는 1에서 10 가운데, 두 근방 사이의 구간을 차례로 하나씩 뺐을 때 held-out deviance가 가장 낮은 것이다. 고른 차수는 \NWin{}개 창에 걸쳐 중앙값 \MenuDegreeMed{}(\MenuDegreeMin--\MenuDegreeMax)였다.
+
+\paragraph{조건 (i): 초과 질량} 후보의 초과는 그 근방에 걸친 $m(d)$의 합에서 기준선의 합을 뺀 값이다. provider를 복원 추출로 2,000번 재표본한다. 재표본마다 고른 차수에서 기준선을 다시 맞추고, 단측 $p$값은 초과가 양수가 아닌 재표본의 비율이다. 열 개의 $p$값은 0.05 수준에서 Benjamini--Hochberg 절차로 보정한다.
+
+\paragraph{조건 (ii): 봉우리 위치} 탐색 범위 안에서 서로 다른 provider의 수가 가장 많은 기간이 근방 안에 있어야 한다.
+
+두 조건이 모두 성립하면 그 후보는 그 창에서 선정된다. 표~\ref{tab:menus}는 각 후보가 조건을 만족한 창의 수를 센다.
+
+\begin{table}[!t]
+\centering
+\caption{각 후보가 조건을 만족한 창의 수(\NWin{}개 중).}\label{tab:menus}
+\small
+\begin{tabular}{rrrr}
+\toprule
+후보 (블록) & (i) & (ii) & 선정 \\
+\midrule
+\MenuRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{데이터 가용성 (Data Availability)}
+\sloppy
+원천 데이터는 공개된 TRON 블록체인이다. 위임, 서명자를 포함한 회수, USDT(TRC-20) 이체는 TRON이 배포하는 Fullnode 데이터베이스 스냅샷에서 파싱했다. 확정된 블록은 바뀌지 않으므로 이후의 어떤 스냅샷도 같은 거래를 준다. 코드와 원고 소스는 \RepositoryURL{}에 있고 \CodeDOI{}에 보관되어 있다. 파이프라인이 읽는 행은 \DataDOI{}에 있다. Stake~2.0의 시작부터 블록 84,999,999까지의 성공한 ENERGY 및 BANDWIDTH 위임과 회수(서명자 포함), 블록 60,600,000--84,999,999의 성공한 USDT \texttt{transfer} 호출, 그리고 \ref{sec:beyond}절을 위한 블록 60,000,000--84,999,999의 TRX 이체, 계정 생성, 보낸 계정이 아닌 키가 서명한 USDT 호출의 서명자이다. 계정은 정수 식별자이고, 거래 해시는 블록 안에서의 순위로 바꾸거나 뺐으며, 이는 모든 결과를 그대로 둔다. 이 데이터로 파이프라인을 돌리면 이 논문의 모든 숫자, 표, 그림이 재현된다. 계정 식별자에서 주소로의 대응은 요청하면 \MappingDOI{}에서 받을 수 있다.
+
+\section*{감사의 글 (Acknowledgment)}
+문헌 검색과 인용을 도와준 Kyuhyeong Cho에게 감사한다. menu와 menuness 측정, 그리고 Repeated Delegation Heuristic은 제1저자가 설계했고, 제1저자가 그것을 계산하는 파이프라인 부분을 만들고 검증했다. 저자들이 연구 질문, 정의, 결과의 해석을 정했고, 모든 분석을 실행했으며, 코드와 숫자와 본문을 검증했다. 저자들은 이 연구 전반에 걸쳐 Claude(Anthropic)를 사용했다. 저자들의 지시 아래 Claude는 분석 및 그림 코드를 작성하고 디버깅했고, 분석 설계에 대한 논의에 참여했으며, 저자들의 한국어 메모와 지시로부터 모든 절의 영어 본문 초안을 작성했다. 참고문헌 목록을 확인하는 데에도 사용했으며, 그 뒤 저자들이 각 참고문헌을 원문과 대조해 검증했다. 제출 전에 원고를 Claude와 Gemini(Google)로 검토했다. 내용에 대한 모든 책임은 저자들에게 있다.
+
+\FloatBarrier
+\bibliographystyle{IEEEtranN}
+\bibliography{refs}
+
+\end{document}
