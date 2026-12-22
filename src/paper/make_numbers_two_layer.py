@@ -4,14 +4,17 @@ from pathlib import Path
 
 from src.paper.make_numbers import Macros, integer, decimal, percent, read_json
 
-"""e11 (USDT 와 TRX 두 계층의 겹침), e12 (두 걸음 경로, 양 끝의 활동, 생성 기록), e13 과 TRX 판 e6 (상한) 의 산출물을 모아
+"""e11 (USDT 와 TRX 두 계층의 겹침), e12 (두 걸음 경로, 양 끝의 활동, 생성 기록), e14 (서명 관계), e13 과 TRX 판 e6 (상한) 의 산출물을 모아
 원고가 쓰는 매크로 파일을 만든다. 쌍은 표 4 와 같은 기준으로 센다: 쌍마다 처음 잰 창에서 한 번, 대조는 그 창에서 뽑은 것만."""
 
 E11_COLUMNS = ["kind", "case", "provider", "recipient", "trx_history_provider_to_recipient", "trx_history_recipient_to_provider",
                "trx_history_common_payee", "next_related"]
+E14_COLUMNS = ["provider", "recipient", "provider_signs_recipient", "recipient_signs_provider", "common_usdt_signer",
+               "recipient_signs_provider_delegations", "provider_key_signs_recipient", "signer_related_usdt_only", "signer_related",
+               "recipient_has_usdt_signer"]
 
 def read_pairs(root: Path, rule: str, windows: list) -> pd.DataFrame:
-    """창마다 e12 의 표에 e11 의 열을 붙여 모은다 (두 표는 행이 같다)."""
+    """창마다 e12 의 표에 e11 과 e14 의 열을 붙여 모은다 (세 표는 행이 같다)."""
     tables = []
     for w in windows:
         folder = root / f"stage_3_lp_features/w{w}"
@@ -19,11 +22,15 @@ def read_pairs(root: Path, rule: str, windows: list) -> pd.DataFrame:
         e11 = pd.read_parquet(folder / f"e11_{rule}_two_layer_overlap.parquet", columns=E11_COLUMNS, engine="pyarrow")
         assert len(e11) == len(e12) and (e11["provider"].to_numpy() == e12["provider"].to_numpy()).all() \
             and (e11["recipient"].to_numpy() == e12["recipient"].to_numpy()).all(), f"창 {w}: e11 과 e12 의 행이 다르다"
-        tables.append(pd.concat([e12, e11.drop(columns=["kind", "case", "provider", "recipient"])], axis=1).assign(window=w))
+        e14 = pd.read_parquet(folder / f"e14_{rule}_signer_relations.parquet", columns=E14_COLUMNS, engine="pyarrow")
+        assert len(e14) == len(e12) and (e14["provider"].to_numpy() == e12["provider"].to_numpy()).all() \
+            and (e14["recipient"].to_numpy() == e12["recipient"].to_numpy()).all(), f"창 {w}: e14 와 e12 의 행이 다르다"
+        tables.append(pd.concat([e12, e11.drop(columns=["kind", "case", "provider", "recipient"]),
+                                 e14.drop(columns=["provider", "recipient"])], axis=1).assign(window=w))
     table = pd.concat(tables, ignore_index=True)
     table["trx_direct_history"] = table["trx_history_provider_to_recipient"] | table["trx_history_recipient_to_provider"]
     table["related_history_trx_direct"] = table["usdt_related_history"] | table["trx_direct_history"]      # TRX 는 직접 이체만 센 판
-    table["corroborated"] = table["within_two_hops"] | table["creation_related"]
+    table["corroborated"] = table["within_two_hops"] | table["creation_related"] | table["signer_related"]
     table["creator_known"] = (table["provider_creator"] >= 0) | (table["recipient_creator"] >= 0)
     table["both_active"] = table["provider_active"] & table["recipient_active"]
     return table
@@ -77,10 +84,39 @@ def pair_numbers(m: Macros, root: Path, windows: list):
             m.add(f"{who}ProviderCreatedRecipientN", integer(rows["provider_created_recipient"].sum()))
             m.add(f"{who}RecipientCreatedProviderN", integer(rows["recipient_created_provider"].sum()))
             m.add(f"{who}SameCreatorN", integer(rows["same_creator"].sum()))
+            # 서명 관계 (e14): 한쪽 계정의 key 가 다른 쪽 계정의 거래에 서명한 쌍
+            m.add(f"{who}SignerN", integer(rows["signer_related"].sum()))
+            m.add(f"{who}SignerPct", share(rows["signer_related"]))
+            m.add(f"{who}SignerUsdtOnlyN", integer(rows["signer_related_usdt_only"].sum()))
+            m.add(f"{who}SignerUsdtOnlyPct", share(rows["signer_related_usdt_only"]))
+            m.add(f"{who}SignerPtoRN", integer(rows["provider_signs_recipient"].sum()))
+            m.add(f"{who}SignerRtoPN", integer(rows["recipient_signs_provider"].sum()))
+            m.add(f"{who}SignerCommonN", integer(rows["common_usdt_signer"].sum()))
+            m.add(f"{who}SignerRtoPDelegationN", integer(rows["recipient_signs_provider_delegations"].sum()))
+            m.add(f"{who}SignerProviderKeyN", integer(rows["provider_key_signs_recipient"].sum()))
+            # recipient 의 USDT 거래에 다른 계정의 key 가 서명한 적이 있는 쌍 가운데, 그 key 가 provider 의 것인 쌍
+            seen = rows[rows["recipient_has_usdt_signer"]]
+            m.add(f"{who}SignerSeenN", integer(len(seen)))
+            m.add(f"{who}SignerSeenPtoRPct", percent(seen["provider_signs_recipient"].sum(), len(seen)))
+            # 두 걸음 밖 쌍의 서명 관계, 서명 관계가 있는 쌍 가운데 두 걸음 밖인 쌍
+            m.add(f"{who}BeyondTwoSignerN", integer(beyond["signer_related"].sum()))
+            m.add(f"{who}BeyondTwoSignerUsdtOnlyN", integer(beyond["signer_related_usdt_only"].sum()))
+            m.add(f"{who}SignerBeyondTwoPct", percent(beyond["signer_related"].sum(), rows["signer_related"].sum()))
             # 위임 밖의 기록 하나 이상과 맞는 쌍, 위임이 유일한 기록인 쌍
             m.add(f"{who}CorroboratedPct", share(rows["corroborated"]))
             m.add(f"{who}OnlyDelegationN", integer((~rows["corroborated"]).sum()))
             m.add(f"{who}OnlyDelegationPct", share(~rows["corroborated"]))
+
+def signer_numbers(m: Macros, root: Path, windows: list):
+    """e14 의 요약에서: controller filter 로만 빠진 쌍의 서명 관계 (창마다 센 것), USDT 쪽에서 가장 큰 key."""
+    for rule, tag in [("rdh", "RDH"), ("sdh", "SDH")]:
+        summaries = [read_json(root / f"stage_3_lp_features/w{w}/e14_{rule}_signer_relations_summary.json") for w in windows]
+        removed = [s["removed_as_fleet"] for s in summaries]
+        m.add(f"{tag}FleetRemovedN", integer(sum(r["n_pairs"] for r in removed)))
+        m.add(f"{tag}FleetRemovedSignerN", integer(sum(r["n_signer_related"] for r in removed)))
+        m.add(f"{tag}FleetRemovedSignerUsdtOnlyN", integer(sum(r["n_signer_related_usdt_only"] for r in removed)))
+    keys = [read_json(root / f"stage_3_lp_features/w{w}/e14_rdh_signer_relations_summary.json")["usdt_keys"] for w in windows]
+    m.add("UsdtKeyLargest", integer(max(k["largest_key_size"] for k in keys)))
 
 def cap_numbers(m: Macros, root: Path, cap_windows: list, windows: list):
     """상한과 분리도: TRX 의 수취인 상한 (e6), 두 계층의 자금원 상한 (e13), 만든 주소의 상한 (e12)."""
@@ -96,7 +132,7 @@ def cap_numbers(m: Macros, root: Path, cap_windows: list, windows: list):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="--- paper: e11, e12, e13 outputs -> macros ---")
+    parser = argparse.ArgumentParser(description="--- paper: e11, e12, e13, e14 outputs -> macros ---")
     parser.add_argument("--data-root", type=Path, help="data/pipeline")
     parser.add_argument("--windows", type=int, nargs=2, help="first and last window of e11 / e12")
     parser.add_argument("--history-windows", type=int, help="number of history windows of e11 (the caps of these windows are read too)")
@@ -112,6 +148,7 @@ if __name__ == "__main__":
     m.add("WinLast", str(windows[-1]))
     m.add("NWin", str(len(windows)))
     pair_numbers(m, args.data_root, windows)
+    signer_numbers(m, args.data_root, windows)
     cap_numbers(m, args.data_root, cap_windows, windows)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)

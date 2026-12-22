@@ -140,6 +140,9 @@ rule all:
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e8_exclusivity_axes_summary.json", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=STAGE0_P9_TRX_WINDOWS),
+        expand("data/pipeline/stage_0_dataset/w{w}/p11_window_signers.parquet", w=STAGE0_P9_TRX_WINDOWS),
+        expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations_summary.json",
+            w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
         expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap_summary.json",
             w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
         expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json",
@@ -149,7 +152,7 @@ rule all:
         ["paper/numbers_two_layer.tex"] if STAGE3_E11_DEV_WINDOWS else [],
         ["paper/numbers_two_layer_confirm.tex"] if STAGE3_E11_CONFIRM_WINDOWS else [],
         "paper/tables.tex",
-        expand("paper/figures/{name}.pdf", name=["f1_durations", "f2_axes", "f3_thresholds", "f4_overlap"])
+        expand("paper/figures/{name}.pdf", name=["f1_durations", "f2_axes", "f3_thresholds", "f4_overlap", "f5_signers"])
 
 rule STAGE0_P1_CACHE_DURATION_NORMAL:
     resources:
@@ -598,6 +601,23 @@ rule STAGE3_E11_TWO_LAYER_OVERLAP:
             --summary {output.summary}
         """
 
+# 창 하나의 서명 관계: USDT 를 직접 부른 거래(usdt_signer)와 delegation 에, 거래를 낸 계정이 아닌 key 가 서명한 것 (e14 가 쓴다)
+rule STAGE0_P11_CACHE_WINDOW_SIGNERS:
+    resources:
+        mem_mb=6144
+    input: 
+        config=stage0_window_config,
+        code="src/pipeline/stage_0/controller/st0_p11_cache_window_signers.py"
+    output: 
+        "data/pipeline/stage_0_dataset/w{window}/p11_window_signers.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.controller.st0_p11_cache_window_signers \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output}
+        """
+
 rule STAGE0_P10_CACHE_ACCOUNT_CREATE:
     resources:
         mem_mb=4096
@@ -661,6 +681,30 @@ rule STAGE3_E12_OUTSIDE_TRANSFERS:
             --trx-history-payee-caps {input.trx_history_payee_caps} \
             --trx-history-funder-caps {input.trx_history_funder_caps} \
             --creations {input.creations} \
+            --window {wildcards.window} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
+
+# e12 의 쌍 표에 서명 관계를 붙인다: provider 와 recipient 가 같은 key 로 이어져 있는가 (p11)
+rule STAGE3_E14_SIGNER_RELATIONS:
+    resources:
+        mem_mb=4096
+    input: 
+        code="src/experiment/stage_3/e14_signer_relations/main.py",
+        e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
+        pairs="data/pipeline/stage_3_lp_features/w{window}/e12_{heuristic}_outside_transfers.parquet",
+        history_signers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p11_window_signers.parquet"),
+        stage_2_pairs=lambda wildcards: STAGE3_E7_PAIRS[wildcards.heuristic].format(window=wildcards.window)
+    output: 
+        parquet="data/pipeline/stage_3_lp_features/w{window}/e14_{heuristic}_signer_relations.parquet",
+        summary="data/pipeline/stage_3_lp_features/w{window}/e14_{heuristic}_signer_relations_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e14_signer_relations.main \
+            --pairs {input.pairs} \
+            --history-signers {input.history_signers} \
+            --stage-2-pairs {input.stage_2_pairs} \
             --window {wildcards.window} \
             --output {output.parquet} \
             --summary {output.summary}
@@ -770,6 +814,8 @@ if STAGE3_E11_DEV_WINDOWS:
             e11=expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
             e12=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
             e12_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e14=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e14_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
             e6_trx=expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1)),
             e13=expand("data/pipeline/stage_3_lp_features/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1), layer=["usdt", "trx"])
         output: 
@@ -798,6 +844,8 @@ if STAGE3_E11_CONFIRM_WINDOWS:
             e11=expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
             e12=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
             e12_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e14=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e14_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
             e6_trx=expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1)),
             e13=expand("data/pipeline/stage_3_lp_features/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1), layer=["usdt", "trx"])
         output: 
@@ -844,7 +892,7 @@ rule PAPER_TABLES:
 
 # 그림. f1, f2 는 한 창(PAPER_FIGURE_WINDOW)의 분포, f3, f4 는 모든 창의 추이.
 PAPER_FIGURE_WINDOW = PAPER_WINDOWS[0]
-PAPER_FIGURES = expand("paper/figures/{name}.pdf", name=["f1_durations", "f2_axes", "f3_thresholds", "f4_overlap"])
+PAPER_FIGURES = expand("paper/figures/{name}.pdf", name=["f1_durations", "f2_axes", "f3_thresholds", "f4_overlap", "f5_signers"])
 
 rule PAPER_F1_DURATIONS:
     input: 
@@ -924,6 +972,18 @@ rule PAPER_F4_OVERLAP:
         python -m src.paper.figures.f4_overlap --data-root data/pipeline --windows {params.first} {params.last} --dev-end {params.dev_end} --output {output}
         """
 
+# f5 는 자료를 읽지 않는 개념도다 (controller filter 와 서명 관계의 구분)
+rule PAPER_F5_SIGNERS:
+    input: 
+        code="src/paper/figures/f5_signers.py",
+        style="src/paper/figures/style.py"
+    output: 
+        "paper/figures/f5_signers.pdf"
+    shell:
+        """
+        python -m src.paper.figures.f5_signers --output {output}
+        """
+
 # 원고와 보충자료 PDF. rule all 에는 넣지 않았다 (LaTeX 가 필요). 만들려면: snakemake --cores 1 paper/main.pdf
 rule PAPER_PDF:
     input: 
@@ -931,6 +991,8 @@ rule PAPER_PDF:
         supplementary="paper/supplementary.tex",
         numbers="paper/numbers.tex",
         numbers_confirm="paper/numbers_confirm.tex",
+        numbers_two_layer="paper/numbers_two_layer.tex",
+        numbers_two_layer_confirm="paper/numbers_two_layer_confirm.tex",
         tables="paper/tables.tex",
         figures=PAPER_FIGURES,
         bib="paper/refs.bib"

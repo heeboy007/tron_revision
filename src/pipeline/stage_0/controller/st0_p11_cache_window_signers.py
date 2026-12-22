@@ -13,7 +13,8 @@ def window_signers(con, start_bn: int, end_bn: int) -> pd.DataFrame:
 
     layer = 'usdt'       : USDT 컨트랙트를 직접 부른 거래 (view usdt_signer; 거래를 낸 계정은 owner)
     layer = 'delegation' : 성공한 delegate / undelegate (ENERGY, BANDWIDTH 모두; p6 과 같은 거래). 거래를 낸 계정은 provider
-    반환 : layer, account (거래를 낸 계정), signer (서명한 key 의 계정), n_tx
+    반환 : layer, account (거래를 낸 계정), signer (서명한 key 의 계정),
+           n_tx (그 key 가 그 계정의 거래에 서명한 횟수), n_tx_sole (그 가운데 그 key 혼자 서명한 거래)
     자기 key 로 서명한 것은 넣지 않는다. 여럿이 서명한 거래는 서명자마다 한 줄이다.
     """
     sql = """
@@ -25,17 +26,17 @@ def window_signers(con, start_bn: int, end_bn: int) -> pd.DataFrame:
                 AND (type == 'delegate' OR type == 'undelegate')
         ),
         signed AS (
-            SELECT 'usdt' AS layer, owner AS account, signer_id AS signer
+            SELECT 'usdt' AS layer, owner AS account, signer_id AS signer, n_signers
             FROM usdt_signer
             WHERE block_number >= $start_bn AND block_number < $end_bn
             UNION ALL
-            SELECT 'delegation', account, signer_id FROM delegation_tx WHERE n_signers = 1
+            SELECT 'delegation', account, signer_id, n_signers FROM delegation_tx WHERE n_signers = 1
             UNION ALL
-            SELECT 'delegation', tx.account, m.signer_id
+            SELECT 'delegation', tx.account, m.signer_id, tx.n_signers
             FROM delegation_tx tx JOIN resource_tx_multisig m USING (tx_id, block_number)
             WHERE tx.n_signers > 1
         )
-        SELECT layer, account, signer, count(*) AS n_tx
+        SELECT layer, account, signer, count(*) AS n_tx, count(*) FILTER (WHERE n_signers = 1) AS n_tx_sole
         FROM signed
         WHERE signer <> account
         GROUP BY layer, account, signer ORDER BY layer, account, signer
@@ -46,7 +47,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="--- signers of one window: USDT calls and delegations signed by another account's key ---")
     parser.add_argument("-w", "--window", type=int, help="window number")
     parser.add_argument("-c", "--config", type=str, help="frozen config path (p1: window sizes)")
-    parser.add_argument("-o", "--output", type=str, help="output parquet: layer, account, signer, n_tx")
+    parser.add_argument("-o", "--output", type=str, help="output parquet: layer, account, signer, n_tx, n_tx_sole")
     args = parser.parse_args()
 
     window_no = args.window
