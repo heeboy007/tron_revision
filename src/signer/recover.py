@@ -81,11 +81,19 @@ def calls_usdt(parsed: dict) -> bool:
     return parsed["type"] == TRIGGER_SMART_CONTRACT and parsed["called"] == USDT
 
 def signer_address(digest: bytes, signature: bytes) -> bytes | None:
-    """서명 하나에서 서명자 주소(21B)를 복원한다. digest = sha256(raw_data). 복원할 수 없으면 None."""
+    """서명 하나에서 서명자 주소(21B)를 복원한다. digest = sha256(raw_data). 복원할 수 없으면 None.
+
+    65번째 바이트 v 는 java-tron 과 같은 방식으로 읽는다: 27 보다 작으면 27 을 더하고, 31 이상이면 4 를 뺀 뒤, 27 을 뺀 값이 복원 번호(0~3)다.
+    4 를 더한 값(31~34)은 "압축한 공개 키" 표시일 뿐이고, 서명과 서명자 주소는 같다.
+    """
     if len(signature) < 65:
         return None
     v = signature[64]
-    recovery_id = v - 27 if v >= 27 else v
+    if v < 27:
+        v += 27
+    if v >= 31:
+        v -= 4
+    recovery_id = v - 27
     if recovery_id not in (0, 1, 2, 3):
         return None
     try:
