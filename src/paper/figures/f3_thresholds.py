@@ -27,7 +27,7 @@ if __name__ == "__main__":
     e3 = [s1(w, "e3_flashness_summary.json") for w in windows]
     e5 = [s1(w, "e5_controller_summary.json") for w in windows]
     e8 = [s1(w, "e8_exclusivity_axes_summary.json") for w in windows]
-    e6 = [read_json(root / "stage_3_lp_features" / f"w{w}" / "e6_hub_cap_summary.json") for w in windows]
+    e6 = [read_json(root / "stage_3_pair_relations" / f"w{w}" / "e6_hub_cap_summary.json") for w in windows]
 
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(PAGE_WIDTH, 2.1), constrained_layout=True)
 

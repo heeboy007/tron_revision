@@ -22,7 +22,7 @@ def threshold_rows(root: Path, windows: list) -> list:
     for w in windows:
         s1 = root / "stage_1_rdh_thresholds" / f"w{w}"
         e2, e3, e5, e8 = (read_json(s1 / name) for name in ["e2_menuness_summary.json", "e3_flashness_summary.json", "e5_controller_summary.json", "e8_exclusivity_axes_summary.json"])
-        e6 = read_json(root / "stage_3_lp_features" / f"w{w}" / "e6_hub_cap_summary.json")
+        e6 = read_json(root / "stage_3_pair_relations" / f"w{w}" / "e6_hub_cap_summary.json")
         rows.append([
             str(w),
             f"{e2['mu_0']:.2f}", f"{e2['separability']:.2f}",
@@ -46,7 +46,7 @@ def count_rows(root: Path, windows: list, overlap_windows: list, bucket: int) ->
                integer(sdh["n_standing_pairs"]), integer(sdh["n_exclusive_pairs"]), integer(sdh["n_kept_pairs"])]
         for rule in ["rdh", "sdh"]:
             if w in overlap_windows:
-                case = read_json(root / "stage_3_lp_features" / f"w{w}" / f"e7_{rule}_transfer_overlap_summary.json")["case"]
+                case = read_json(root / "stage_3_pair_relations" / f"w{w}" / f"e7_{rule}_transfer_overlap_summary.json")["case"]
                 row += [integer(case["n_related_history"]), integer(case["unrelated_then_next_related"])]
             else:
                 row += ["--", "--"]

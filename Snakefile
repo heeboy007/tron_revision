@@ -54,7 +54,7 @@ with open("configs/stage_1_rdh_thresholds/e4_frozen_config.json") as f:
     STAGE1_E4_BUCKET_WIDTHS = _e4_config["bucket_widths"]
     STAGE1_E4_MAIN_BUCKET_WIDTH = _e4_config["main_bucket_width"]
 
-with open("configs/stage_3_lp_features/e7_frozen_config.json") as f:
+with open("configs/stage_3_pair_relations/e7_frozen_config.json") as f:
     STAGE3_E7_HISTORY_WINDOWS = json.load(f)["history_windows"]
 
 # e7 은 이력 창(관찰 창 포함 history_windows 개)과 다음 창이 모두 있어야 한다
@@ -127,9 +127,9 @@ rule all:
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dnw}/e5_controller_summary.json", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
-        expand("data/pipeline/stage_3_lp_features/w{st0_p1_dnw}/e6_in_degree_by_payee.parquet", 
+        expand("data/pipeline/stage_3_pair_relations/w{st0_p1_dnw}/e6_in_degree_by_payee.parquet", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
-        expand("data/pipeline/stage_3_lp_features/w{st0_p1_dnw}/e6_hub_cap_summary.json", 
+        expand("data/pipeline/stage_3_pair_relations/w{st0_p1_dnw}/e6_hub_cap_summary.json", 
             st0_p1_dnw=STAGE0_P1_CACHE_DURATION_NORMAL_WINDOWS),
         "data/pipeline/stage_0_dataset/initial_balance/p7_initial_balance.parquet",
         expand("data/pipeline/stage_0_dataset/w{st0_p1_dlw}/p8_standing_pairs.parquet", 
@@ -142,22 +142,22 @@ rule all:
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
         expand("data/pipeline/stage_2_heuristic_component/w{st0_p1_dlw}/p2_sdh_pairs_summary.json", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
-        expand("data/pipeline/stage_3_lp_features/w{st3_e7_w}/e7_{heuristic}_transfer_overlap.parquet", 
+        expand("data/pipeline/stage_3_pair_relations/w{st3_e7_w}/e7_{heuristic}_transfer_overlap.parquet", 
             st3_e7_w=STAGE3_E7_WINDOWS, heuristic=["rdh", "sdh"]),
-        expand("data/pipeline/stage_3_lp_features/w{st3_e7_w}/e7_{heuristic}_transfer_overlap_summary.json", 
+        expand("data/pipeline/stage_3_pair_relations/w{st3_e7_w}/e7_{heuristic}_transfer_overlap_summary.json", 
             st3_e7_w=STAGE3_E7_WINDOWS, heuristic=["rdh", "sdh"]),
         expand("data/pipeline/stage_1_rdh_thresholds/w{st0_p1_dlw}/e8_exclusivity_axes_summary.json", 
             st0_p1_dlw=STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS),
-        expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=STAGE0_P9_TRX_WINDOWS),
+        expand("data/pipeline/stage_3_pair_relations/w{w}/e6_trx_hub_cap_summary.json", w=STAGE0_P9_TRX_WINDOWS),
         expand("data/pipeline/stage_0_dataset/w{w}/p11_window_signers.parquet", w=STAGE0_P9_TRX_WINDOWS),
-        expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations_summary.json",
+        expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations_summary.json",
             w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
-        expand("data/pipeline/stage_3_lp_features/w{w}/e15_{heuristic}_activation_relations_summary.json",
+        expand("data/pipeline/stage_3_pair_relations/w{w}/e15_{heuristic}_activation_relations_summary.json",
             w=STAGE3_E15_WINDOWS, heuristic=["rdh", "sdh"]),
-        expand("data/pipeline/stage_3_lp_features/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_WINDOWS),
-        expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap_summary.json",
+        expand("data/pipeline/stage_3_pair_relations/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_WINDOWS),
+        expand("data/pipeline/stage_3_pair_relations/w{w}/e11_{heuristic}_two_layer_overlap_summary.json",
             w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
-        expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json",
+        expand("data/pipeline/stage_3_pair_relations/w{w}/e12_{heuristic}_outside_transfers_summary.json",
             w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
         "paper/numbers.tex",
         ["paper/numbers_confirm.tex"] if [w for w in STAGE3_E7_WINDOWS if w > DEV_END_WINDOW] else [],
@@ -390,8 +390,8 @@ rule STAGE3_E6_HUB_CAP:
         code="src/experiment/stage_3/e6_hubs/main.py",
         data="data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"
     output: 
-        parquet="data/pipeline/stage_3_lp_features/w{window}/e6_in_degree_by_payee.parquet",
-        summary="data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"
+        parquet="data/pipeline/stage_3_pair_relations/w{window}/e6_in_degree_by_payee.parquet",
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e6_hub_cap_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e6_hubs.main \
@@ -464,16 +464,16 @@ rule STAGE3_E7_TRANSFER_OVERLAP:
         mem_mb=6144
     input: 
         code="src/experiment/stage_3/e7_transfer_overlap/main.py",
-        config="configs/stage_3_lp_features/e7_frozen_config.json",
+        config="configs/stage_3_pair_relations/e7_frozen_config.json",
         pairs=lambda wildcards: STAGE3_E7_PAIRS[wildcards.heuristic].format(window=wildcards.window),
         pool=lambda wildcards: STAGE3_E7_POOL[wildcards.heuristic].format(window=wildcards.window),
         history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
-        history_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
+        history_caps=stage3_e7_history("data/pipeline/stage_3_pair_relations/w{window}/e6_hub_cap_summary.json"),
         next_transfers=stage3_e7_next("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
-        next_cap=stage3_e7_next("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json")
+        next_cap=stage3_e7_next("data/pipeline/stage_3_pair_relations/w{window}/e6_hub_cap_summary.json")
     output: 
-        parquet="data/pipeline/stage_3_lp_features/w{window}/e7_{heuristic}_transfer_overlap.parquet",
-        summary="data/pipeline/stage_3_lp_features/w{window}/e7_{heuristic}_transfer_overlap_summary.json"
+        parquet="data/pipeline/stage_3_pair_relations/w{window}/e7_{heuristic}_transfer_overlap.parquet",
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e7_{heuristic}_transfer_overlap_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e7_transfer_overlap.main \
@@ -512,18 +512,18 @@ rule STAGE3_E9_OVERLAP_BY_GROUP:
     input: 
         code="src/experiment/stage_3/e9_overlap_by_group/main.py",
         e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
-        config="configs/stage_3_lp_features/e9_frozen_config.json",
+        config="configs/stage_3_pair_relations/e9_frozen_config.json",
         chi="data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W" + str(STAGE1_E4_MAIN_BUCKET_WIDTH) + "_chi_by_pair.parquet",
         chi_summary="data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W" + str(STAGE1_E4_MAIN_BUCKET_WIDTH) + "_exclusivity_summary.json",
         rdh="data/pipeline/stage_2_heuristic_component/w{window}/p1_rdh_pairs.parquet",
         sdh="data/pipeline/stage_2_heuristic_component/w{window}/p2_sdh_pairs.parquet",
         history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
-        history_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
+        history_caps=stage3_e7_history("data/pipeline/stage_3_pair_relations/w{window}/e6_hub_cap_summary.json"),
         next_transfers=stage3_e7_next("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
-        next_cap=stage3_e7_next("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json")
+        next_cap=stage3_e7_next("data/pipeline/stage_3_pair_relations/w{window}/e6_hub_cap_summary.json")
     output: 
-        parquet="data/pipeline/stage_3_lp_features/w{window}/e9_overlap_by_group.parquet",
-        summary="data/pipeline/stage_3_lp_features/w{window}/e9_overlap_by_group_summary.json"
+        parquet="data/pipeline/stage_3_pair_relations/w{window}/e9_overlap_by_group.parquet",
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e9_overlap_by_group_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e9_overlap_by_group.main \
@@ -562,8 +562,8 @@ rule STAGE3_E6_HUB_CAP_TRX:
         code="src/experiment/stage_3/e6_hubs/main.py",
         data="data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"
     output: 
-        parquet="data/pipeline/stage_3_lp_features/w{window}/e6_trx_in_degree_by_payee.parquet",
-        summary="data/pipeline/stage_3_lp_features/w{window}/e6_trx_hub_cap_summary.json"
+        parquet="data/pipeline/stage_3_pair_relations/w{window}/e6_trx_in_degree_by_payee.parquet",
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e6_trx_hub_cap_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e6_hubs.main \
@@ -578,21 +578,21 @@ rule STAGE3_E11_TWO_LAYER_OVERLAP:
     input: 
         code="src/experiment/stage_3/e11_two_layer_overlap/main.py",
         e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
-        config="configs/stage_3_lp_features/e11_frozen_config.json",
+        config="configs/stage_3_pair_relations/e11_frozen_config.json",
         pairs=lambda wildcards: STAGE3_E7_PAIRS[wildcards.heuristic].format(window=wildcards.window),
         pool=lambda wildcards: STAGE3_E7_POOL[wildcards.heuristic].format(window=wildcards.window),
         usdt_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
-        usdt_history_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
+        usdt_history_caps=stage3_e7_history("data/pipeline/stage_3_pair_relations/w{window}/e6_hub_cap_summary.json"),
         usdt_next_transfers=stage3_e7_next("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
-        usdt_next_cap=stage3_e7_next("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
+        usdt_next_cap=stage3_e7_next("data/pipeline/stage_3_pair_relations/w{window}/e6_hub_cap_summary.json"),
         trx_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"),
-        trx_history_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_trx_hub_cap_summary.json"),
+        trx_history_caps=stage3_e7_history("data/pipeline/stage_3_pair_relations/w{window}/e6_trx_hub_cap_summary.json"),
         trx_next_transfers=stage3_e7_next("data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"),
-        trx_next_cap=stage3_e7_next("data/pipeline/stage_3_lp_features/w{window}/e6_trx_hub_cap_summary.json"),
-        e7="data/pipeline/stage_3_lp_features/w{window}/e7_{heuristic}_transfer_overlap.parquet"
+        trx_next_cap=stage3_e7_next("data/pipeline/stage_3_pair_relations/w{window}/e6_trx_hub_cap_summary.json"),
+        e7="data/pipeline/stage_3_pair_relations/w{window}/e7_{heuristic}_transfer_overlap.parquet"
     output: 
-        parquet="data/pipeline/stage_3_lp_features/w{window}/e11_{heuristic}_two_layer_overlap.parquet",
-        summary="data/pipeline/stage_3_lp_features/w{window}/e11_{heuristic}_two_layer_overlap_summary.json"
+        parquet="data/pipeline/stage_3_pair_relations/w{window}/e11_{heuristic}_two_layer_overlap.parquet",
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e11_{heuristic}_two_layer_overlap_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e11_two_layer_overlap.main \
@@ -656,7 +656,7 @@ rule STAGE3_E13_FUNDER_CAP:
         e6_code="src/experiment/stage_3/e6_hubs/main.py",
         data=lambda wildcards: STAGE3_TRANSFER_CACHE[wildcards.layer].format(window=wildcards.window)
     output: 
-        summary="data/pipeline/stage_3_lp_features/w{window}/e13_{layer}_funder_cap_summary.json"
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e13_{layer}_funder_cap_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e13_funder_cap.main \
@@ -671,17 +671,17 @@ rule STAGE3_E12_OUTSIDE_TRANSFERS:
         code="src/experiment/stage_3/e12_outside_transfers/main.py",
         e6_code="src/experiment/stage_3/e6_hubs/main.py",
         e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
-        pairs="data/pipeline/stage_3_lp_features/w{window}/e11_{heuristic}_two_layer_overlap.parquet",
+        pairs="data/pipeline/stage_3_pair_relations/w{window}/e11_{heuristic}_two_layer_overlap.parquet",
         usdt_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
-        usdt_history_payee_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_hub_cap_summary.json"),
-        usdt_history_funder_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e13_usdt_funder_cap_summary.json"),
+        usdt_history_payee_caps=stage3_e7_history("data/pipeline/stage_3_pair_relations/w{window}/e6_hub_cap_summary.json"),
+        usdt_history_funder_caps=stage3_e7_history("data/pipeline/stage_3_pair_relations/w{window}/e13_usdt_funder_cap_summary.json"),
         trx_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"),
-        trx_history_payee_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e6_trx_hub_cap_summary.json"),
-        trx_history_funder_caps=stage3_e7_history("data/pipeline/stage_3_lp_features/w{window}/e13_trx_funder_cap_summary.json"),
+        trx_history_payee_caps=stage3_e7_history("data/pipeline/stage_3_pair_relations/w{window}/e6_trx_hub_cap_summary.json"),
+        trx_history_funder_caps=stage3_e7_history("data/pipeline/stage_3_pair_relations/w{window}/e13_trx_funder_cap_summary.json"),
         creations="data/pipeline/stage_0_dataset/account_create/p10_account_create.parquet"
     output: 
-        parquet="data/pipeline/stage_3_lp_features/w{window}/e12_{heuristic}_outside_transfers.parquet",
-        summary="data/pipeline/stage_3_lp_features/w{window}/e12_{heuristic}_outside_transfers_summary.json"
+        parquet="data/pipeline/stage_3_pair_relations/w{window}/e12_{heuristic}_outside_transfers.parquet",
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e12_{heuristic}_outside_transfers_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e12_outside_transfers.main \
@@ -705,12 +705,12 @@ rule STAGE3_E14_SIGNER_RELATIONS:
     input: 
         code="src/experiment/stage_3/e14_signer_relations/main.py",
         e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
-        pairs="data/pipeline/stage_3_lp_features/w{window}/e12_{heuristic}_outside_transfers.parquet",
+        pairs="data/pipeline/stage_3_pair_relations/w{window}/e12_{heuristic}_outside_transfers.parquet",
         history_signers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p11_window_signers.parquet"),
         stage_2_pairs=lambda wildcards: STAGE3_E7_PAIRS[wildcards.heuristic].format(window=wildcards.window)
     output: 
-        parquet="data/pipeline/stage_3_lp_features/w{window}/e14_{heuristic}_signer_relations.parquet",
-        summary="data/pipeline/stage_3_lp_features/w{window}/e14_{heuristic}_signer_relations_summary.json"
+        parquet="data/pipeline/stage_3_pair_relations/w{window}/e14_{heuristic}_signer_relations.parquet",
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e14_{heuristic}_signer_relations_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e14_signer_relations.main \
@@ -756,11 +756,11 @@ rule STAGE3_E15_ACTIVATION_RELATIONS:
         mem_mb=2048
     input: 
         code="src/experiment/stage_3/e15_activation_relations/main.py",
-        pairs="data/pipeline/stage_3_lp_features/w{window}/e12_{heuristic}_outside_transfers.parquet",
+        pairs="data/pipeline/stage_3_pair_relations/w{window}/e12_{heuristic}_outside_transfers.parquet",
         activation="data/pipeline/stage_0_dataset/account_activation/p13_account_activation.parquet"
     output: 
-        parquet="data/pipeline/stage_3_lp_features/w{window}/e15_{heuristic}_activation_relations.parquet",
-        summary="data/pipeline/stage_3_lp_features/w{window}/e15_{heuristic}_activation_relations_summary.json"
+        parquet="data/pipeline/stage_3_pair_relations/w{window}/e15_{heuristic}_activation_relations.parquet",
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e15_{heuristic}_activation_relations_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e15_activation_relations.main \
@@ -786,8 +786,8 @@ rule STAGE3_E16_PERMISSION_RECALL:
         trx_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"),
         permission="data/pipeline/stage_0_dataset/account_permission/p12_account_permission.parquet"
     output: 
-        parquet="data/pipeline/stage_3_lp_features/w{window}/e16_permission_recall.parquet",
-        summary="data/pipeline/stage_3_lp_features/w{window}/e16_permission_recall_summary.json"
+        parquet="data/pipeline/stage_3_pair_relations/w{window}/e16_permission_recall.parquet",
+        summary="data/pipeline/stage_3_pair_relations/w{window}/e16_permission_recall_summary.json"
     shell:
         """
         python -m src.experiment.stage_3.e16_permission_recall.main \
@@ -824,16 +824,16 @@ rule PAPER_NUMBERS:
         e3_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e3_flashness_summary.json", w=PAPER_DEV_WINDOWS),
         e4_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e4_W{bucket}_exclusivity_summary.json", w=PAPER_DEV_WINDOWS, bucket=STAGE1_E4_MAIN_BUCKET_WIDTH),
         e5_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e5_controller_summary.json", w=PAPER_DEV_WINDOWS),
-        e6_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e6_hub_cap_summary.json", w=PAPER_DEV_WINDOWS),
+        e6_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e6_hub_cap_summary.json", w=PAPER_DEV_WINDOWS),
         e8_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e8_exclusivity_axes_summary.json", w=PAPER_DEV_WINDOWS),
         rdh=expand("data/pipeline/stage_2_heuristic_component/w{w}/p1_rdh_pairs.parquet", w=PAPER_DEV_WINDOWS),
         rdh_summary=expand("data/pipeline/stage_2_heuristic_component/w{w}/p1_rdh_pairs_summary.json", w=PAPER_DEV_WINDOWS),
         sdh=expand("data/pipeline/stage_2_heuristic_component/w{w}/p2_sdh_pairs.parquet", w=PAPER_DEV_WINDOWS),
         sdh_summary=expand("data/pipeline/stage_2_heuristic_component/w{w}/p2_sdh_pairs_summary.json", w=PAPER_DEV_WINDOWS),
-        e7=expand("data/pipeline/stage_3_lp_features/w{w}/e7_{heuristic}_transfer_overlap.parquet", w=PAPER_DEV_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
-        e7_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e7_{heuristic}_transfer_overlap_summary.json", w=PAPER_DEV_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
-        e9_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e9_overlap_by_group_summary.json", w=PAPER_DEV_OVERLAP_WINDOWS),
-        e9=expand("data/pipeline/stage_3_lp_features/w{w}/e9_overlap_by_group.parquet", w=PAPER_DEV_OVERLAP_WINDOWS)
+        e7=expand("data/pipeline/stage_3_pair_relations/w{w}/e7_{heuristic}_transfer_overlap.parquet", w=PAPER_DEV_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
+        e7_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e7_{heuristic}_transfer_overlap_summary.json", w=PAPER_DEV_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
+        e9_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e9_overlap_by_group_summary.json", w=PAPER_DEV_OVERLAP_WINDOWS),
+        e9=expand("data/pipeline/stage_3_pair_relations/w{w}/e9_overlap_by_group.parquet", w=PAPER_DEV_OVERLAP_WINDOWS)
     output: 
         "paper/numbers.tex"
     params:
@@ -866,16 +866,16 @@ if PAPER_CONFIRM_OVERLAP_WINDOWS:
             e3_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e3_flashness_summary.json", w=PAPER_CONFIRM_WINDOWS),
             e4_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e4_W{bucket}_exclusivity_summary.json", w=PAPER_CONFIRM_WINDOWS, bucket=STAGE1_E4_MAIN_BUCKET_WIDTH),
             e5_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e5_controller_summary.json", w=PAPER_CONFIRM_WINDOWS),
-            e6_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e6_hub_cap_summary.json", w=PAPER_CONFIRM_WINDOWS),
+            e6_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e6_hub_cap_summary.json", w=PAPER_CONFIRM_WINDOWS),
             e8_summary=expand("data/pipeline/stage_1_rdh_thresholds/w{w}/e8_exclusivity_axes_summary.json", w=PAPER_CONFIRM_WINDOWS),
             rdh=expand("data/pipeline/stage_2_heuristic_component/w{w}/p1_rdh_pairs.parquet", w=PAPER_CONFIRM_WINDOWS),
             rdh_summary=expand("data/pipeline/stage_2_heuristic_component/w{w}/p1_rdh_pairs_summary.json", w=PAPER_CONFIRM_WINDOWS),
             sdh=expand("data/pipeline/stage_2_heuristic_component/w{w}/p2_sdh_pairs.parquet", w=PAPER_CONFIRM_WINDOWS),
             sdh_summary=expand("data/pipeline/stage_2_heuristic_component/w{w}/p2_sdh_pairs_summary.json", w=PAPER_CONFIRM_WINDOWS),
-            e7=expand("data/pipeline/stage_3_lp_features/w{w}/e7_{heuristic}_transfer_overlap.parquet", w=PAPER_CONFIRM_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
-            e7_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e7_{heuristic}_transfer_overlap_summary.json", w=PAPER_CONFIRM_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
-            e9_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e9_overlap_by_group_summary.json", w=PAPER_CONFIRM_OVERLAP_WINDOWS),
-            e9=expand("data/pipeline/stage_3_lp_features/w{w}/e9_overlap_by_group.parquet", w=PAPER_CONFIRM_OVERLAP_WINDOWS)
+            e7=expand("data/pipeline/stage_3_pair_relations/w{w}/e7_{heuristic}_transfer_overlap.parquet", w=PAPER_CONFIRM_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
+            e7_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e7_{heuristic}_transfer_overlap_summary.json", w=PAPER_CONFIRM_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
+            e9_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e9_overlap_by_group_summary.json", w=PAPER_CONFIRM_OVERLAP_WINDOWS),
+            e9=expand("data/pipeline/stage_3_pair_relations/w{w}/e9_overlap_by_group.parquet", w=PAPER_CONFIRM_OVERLAP_WINDOWS)
         output: 
             "paper/numbers_confirm.tex"
         params:
@@ -904,15 +904,15 @@ if STAGE3_E11_DEV_WINDOWS:
         input: 
             code="src/paper/make_numbers_two_layer.py",
             numbers_code="src/paper/make_numbers.py",
-            e11=expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
-            e12=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
-            e12_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
-            e14=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
-            e14_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
-            e16=expand("data/pipeline/stage_3_lp_features/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_DEV_WINDOWS),
-            e15=expand("data/pipeline/stage_3_lp_features/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E11_DEV_WINDOWS if stage3_e15_flag(STAGE3_E11_DEV_WINDOWS) else [], heuristic=["rdh", "sdh"]),
-            e6_trx=expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1)),
-            e13=expand("data/pipeline/stage_3_lp_features/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1), layer=["usdt", "trx"])
+            e11=expand("data/pipeline/stage_3_pair_relations/w{w}/e11_{heuristic}_two_layer_overlap.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e12=expand("data/pipeline/stage_3_pair_relations/w{w}/e12_{heuristic}_outside_transfers.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e12_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e14=expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e14_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
+            e16=expand("data/pipeline/stage_3_pair_relations/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_DEV_WINDOWS),
+            e15=expand("data/pipeline/stage_3_pair_relations/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E11_DEV_WINDOWS if stage3_e15_flag(STAGE3_E11_DEV_WINDOWS) else [], heuristic=["rdh", "sdh"]),
+            e6_trx=expand("data/pipeline/stage_3_pair_relations/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1)),
+            e13=expand("data/pipeline/stage_3_pair_relations/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1), layer=["usdt", "trx"])
         output: 
             "paper/numbers_two_layer.tex"
         params:
@@ -938,15 +938,15 @@ if STAGE3_E11_CONFIRM_WINDOWS:
         input: 
             code="src/paper/make_numbers_two_layer.py",
             numbers_code="src/paper/make_numbers.py",
-            e11=expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
-            e12=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
-            e12_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
-            e14=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
-            e14_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
-            e16=expand("data/pipeline/stage_3_lp_features/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS),
-            e15=expand("data/pipeline/stage_3_lp_features/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS if stage3_e15_flag(STAGE3_E11_CONFIRM_WINDOWS) else [], heuristic=["rdh", "sdh"]),
-            e6_trx=expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1)),
-            e13=expand("data/pipeline/stage_3_lp_features/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1), layer=["usdt", "trx"])
+            e11=expand("data/pipeline/stage_3_pair_relations/w{w}/e11_{heuristic}_two_layer_overlap.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e12=expand("data/pipeline/stage_3_pair_relations/w{w}/e12_{heuristic}_outside_transfers.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e12_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e14=expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e14_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
+            e16=expand("data/pipeline/stage_3_pair_relations/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS),
+            e15=expand("data/pipeline/stage_3_pair_relations/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS if stage3_e15_flag(STAGE3_E11_CONFIRM_WINDOWS) else [], heuristic=["rdh", "sdh"]),
+            e6_trx=expand("data/pipeline/stage_3_pair_relations/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1)),
+            e13=expand("data/pipeline/stage_3_pair_relations/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1), layer=["usdt", "trx"])
         output: 
             "paper/numbers_two_layer_confirm.tex"
         params:

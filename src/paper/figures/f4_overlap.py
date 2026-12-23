@@ -26,7 +26,7 @@ if __name__ == "__main__":
     args = ap.parse_args()
 
     apply_style()
-    root = Path(args.data_root) / "stage_3_lp_features"
+    root = Path(args.data_root) / "stage_3_pair_relations"
     windows = list(range(args.windows[0], args.windows[1] + 1))
     fig, (a, b) = plt.subplots(2, 1, figsize=(COLUMN_WIDTH, 3.4), sharex=True, constrained_layout=True)
 

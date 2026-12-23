@@ -19,7 +19,7 @@ def read_pairs(root: Path, rule: str, windows: list, activation: bool) -> pd.Dat
     """창마다 e12 의 표에 e11 과 e14 의 열을 (activation 이면 e15 의 열도) 붙여 모은다 (표들은 행이 같다)."""
     tables = []
     for w in windows:
-        folder = root / f"stage_3_lp_features/w{w}"
+        folder = root / f"stage_3_pair_relations/w{w}"
         e12 = pd.read_parquet(folder / f"e12_{rule}_outside_transfers.parquet", engine="pyarrow")
         e11 = pd.read_parquet(folder / f"e11_{rule}_two_layer_overlap.parquet", columns=E11_COLUMNS, engine="pyarrow")
         assert len(e11) == len(e12) and (e11["provider"].to_numpy() == e12["provider"].to_numpy()).all() \
@@ -129,12 +129,12 @@ def pair_numbers(m: Macros, root: Path, windows: list, activation: bool):
 def signer_numbers(m: Macros, root: Path, windows: list):
     """e14 의 요약에서: controller filter 로만 빠진 쌍의 서명 관계 (창마다 센 것), USDT 쪽에서 가장 큰 key."""
     for rule, tag in [("rdh", "RDH"), ("sdh", "SDH")]:
-        summaries = [read_json(root / f"stage_3_lp_features/w{w}/e14_{rule}_signer_relations_summary.json") for w in windows]
+        summaries = [read_json(root / f"stage_3_pair_relations/w{w}/e14_{rule}_signer_relations_summary.json") for w in windows]
         removed = [s["removed_as_fleet"] for s in summaries]
         m.add(f"{tag}FleetRemovedN", integer(sum(r["n_pairs"] for r in removed)))
         m.add(f"{tag}FleetRemovedSignerN", integer(sum(r["n_signer_related"] for r in removed)))
         m.add(f"{tag}FleetRemovedSignerUsdtOnlyN", integer(sum(r["n_signer_related_usdt_only"] for r in removed)))
-    keys = [read_json(root / f"stage_3_lp_features/w{w}/e14_rdh_signer_relations_summary.json")["usdt_keys"] for w in windows]
+    keys = [read_json(root / f"stage_3_pair_relations/w{w}/e14_rdh_signer_relations_summary.json")["usdt_keys"] for w in windows]
     m.add("UsdtKeyLargest", integer(max(k["largest_key_size"] for k in keys)))
 
 PERMISSION_RULES = [("delegation", "Any"), ("direct_transfer", "Transfer"), ("merged", "Merged"), ("rdh", "RDH"),
@@ -145,7 +145,7 @@ def permission_numbers(m: Macros, root: Path, windows: list):
     창마다 센 수를 더한다 (같은 쌍이 여러 창에 있으면 창마다 센다).
     Perm...    : 한쪽이라도 권한을 바꾼 기록이 있는 쌍만 센 것
     PermAll... : 모집단의 쌍 전부를 센 것"""
-    summaries = [read_json(root / f"stage_3_lp_features/w{w}/e16_permission_recall_summary.json") for w in windows]
+    summaries = [read_json(root / f"stage_3_pair_relations/w{w}/e16_permission_recall_summary.json") for w in windows]
     for key, prefix in [("rules", "Perm"), ("rules_all", "PermAll")]:
         total = lambda name, field: sum(summary[key][name][field] for summary in summaries)
         linked, direct_key = total("delegation", "n_linked"), total("delegation", "n_direct_key")
@@ -170,7 +170,7 @@ def per_one(n: int, n_hit: int) -> str:
 
 def cap_numbers(m: Macros, root: Path, cap_windows: list, windows: list):
     """상한과 분리도: TRX 의 수취인 상한 (e6), 두 계층의 자금원 상한 (e13), 만든 주소의 상한 (e12)."""
-    s3 = lambda w: root / f"stage_3_lp_features/w{w}"
+    s3 = lambda w: root / f"stage_3_pair_relations/w{w}"
     for name, pattern in [("TrxPayeeCap", "e6_trx_hub_cap_summary.json"), ("UsdtFunderCap", "e13_usdt_funder_cap_summary.json"),
                           ("TrxFunderCap", "e13_trx_funder_cap_summary.json")]:
         summaries = [read_json(s3(w) / pattern) for w in cap_windows]

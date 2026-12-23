@@ -19,7 +19,7 @@ STAGE = [
     "dataset",
     "rdh_thresholds",
     "rdh_f3", 
-    "lp_features"
+    "pair_relations"
 ]
 
 def generate_alterable_config():

@@ -57,7 +57,7 @@ def blocks_as_text(blocks: list) -> str:
 def threshold_numbers(m: Macros, root: Path, windows: list, bucket: int):
     s0 = lambda w: root / f"stage_0_dataset/w{w}"
     s1 = lambda w: root / f"stage_1_rdh_thresholds/w{w}"
-    s3 = lambda w: root / f"stage_3_lp_features/w{w}"
+    s3 = lambda w: root / f"stage_3_pair_relations/w{w}"
 
     e2 = [read_json(s1(w) / "e2_menuness_summary.json") for w in windows]
     e3 = [read_json(s1(w) / "e3_flashness_summary.json") for w in windows]
@@ -162,7 +162,7 @@ def heuristic_numbers(m: Macros, root: Path, windows: list):
     m.add("SDHDistinctPairs", integer(len(set().union(*sdh_sets))))
 
 def overlap_numbers(m: Macros, root: Path, windows: list):
-    s3 = lambda w: root / f"stage_3_lp_features/w{w}"
+    s3 = lambda w: root / f"stage_3_pair_relations/w{w}"
     m.add("OverlapWinFirst", str(windows[0]))
     m.add("OverlapWinLast", str(windows[-1]))
     m.add("OverlapNWin", str(len(windows)))
@@ -225,7 +225,7 @@ REPEATED_GROUPS = ["rdh", "merged_filtered", "repeated_out_only", "repeated_in_o
 
 def group_numbers(m: Macros, root: Path, windows: list):
     """e9: 모든 위임 쌍을 집단으로 나눠 잰 겹침. 창을 합친 값 (쌍-창 기준)."""
-    summaries = [read_json(root / f"stage_3_lp_features/w{w}" / "e9_overlap_by_group_summary.json") for w in windows]
+    summaries = [read_json(root / f"stage_3_pair_relations/w{w}" / "e9_overlap_by_group_summary.json") for w in windows]
     m.add("GrpMaxPairs", integer(summaries[0]["max_pairs_per_group"]))
     total = lambda name, key: sum(s["groups"][name][key] for s in summaries)
     for name, tag in GROUPS:
@@ -247,7 +247,7 @@ def group_numbers(m: Macros, root: Path, windows: list):
     # 수령자 쪽 조건만 만족하고 이력에서 이어진 쌍: 몇 제공자에 몰려 있는가, 그 제공자가 flash 필터에 걸리는가
     providers, top_five, n_flash, n_connected = [], [], 0, 0
     for w in windows:
-        pairs = pd.read_parquet(root / f"stage_3_lp_features/w{w}" / "e9_overlap_by_group.parquet", columns=["src", "group", "related_history"])
+        pairs = pd.read_parquet(root / f"stage_3_pair_relations/w{w}" / "e9_overlap_by_group.parquet", columns=["src", "group", "related_history"])
         pairs = pairs[(pairs["group"] == "repeated_in_only") & pairs["related_history"]]
         s1 = root / f"stage_1_rdh_thresholds/w{w}"
         phi = pd.read_parquet(s1 / "e3_flashness_by_provider.parquet", columns=["src", "phi"])
@@ -264,7 +264,7 @@ def group_numbers(m: Macros, root: Path, windows: list):
     # exclusive 가 아닌 standing pair 에서, standing recipient 가 가장 많은 provider 의 pair 를 뺀 나머지의 겹침 (쌍-창 기준, 표본 그대로)
     n_rest, n_rest_related = 0, 0
     for w in windows:
-        pairs = pd.read_parquet(root / f"stage_3_lp_features/w{w}" / "e9_overlap_by_group.parquet", columns=["src", "group", "related_history"])
+        pairs = pd.read_parquet(root / f"stage_3_pair_relations/w{w}" / "e9_overlap_by_group.parquet", columns=["src", "group", "related_history"])
         pairs = pairs[pairs["group"] == "standing_not_exclusive"]
         standing = pd.read_parquet(root / f"stage_2_heuristic_component/w{w}" / "p2_sdh_pairs.parquet", columns=["src"])["src"]
         rest = pairs[pairs["src"] != standing.value_counts().index[0]]
