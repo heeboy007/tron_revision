@@ -1,4 +1,4 @@
-"""TRX 이체 수집본을 저장소(src/store)의 표 모양으로 바꿔 창마다 parquet 로 쓴다. 수집본의 열을 하나도 버리지 않는다.
+"""수집본을 저장소(src/store)의 표 모양으로 바꿔 창마다 parquet 로 쓴다. 수집본의 열을 하나도 버리지 않는다.
 
 입력: 수집본 w{창}.parquet (block_number, tx_index, tx_id = 32바이트 해시, block_ts_ms, owner_address, to_address, amount;
       주소는 21바이트 원문), --db 의 view address_identity (읽기 전용).
@@ -20,7 +20,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 from src.pipeline.stage_0.db_conncet import get_duckdb_connection
-from src.trx.check_addresses import BODY, completed_windows
+from src.store.check_addresses import BODY, completed_windows
 
 WINDOW_BLOCKS = 200_000
 

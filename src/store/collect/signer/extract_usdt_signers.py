@@ -18,7 +18,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from src.signer.recover import calls_usdt, parse_transaction, records, signer_address
+from src.store.collect.signer.recover import calls_usdt, parse_transaction, records, signer_address
 
 WINDOW_BLOCKS = 200_000
 FILE_BLOCKS = 100_000

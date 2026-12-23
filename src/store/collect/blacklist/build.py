@@ -1,7 +1,7 @@
 """collect.py 가 받아 둔 이벤트(raw/*.jsonl)를 정수 id 의 표로 쓴다.
 
 이벤트의 주소 (result 의 '0': 0x + 본체 20바이트) 를 address_id 로 바꾼다.
-address_identity 에 없는 주소는 새 id 를 준다 (src/trx/append_addresses.py 의 append_missing).
+address_identity 에 없는 주소는 새 id 를 준다 (src/store/append_addresses.py 의 append_missing).
 --write 를 주지 않으면 세기만 한다 (표도 쓰지 않는다).
 출력: {output} (block, time_ms, event, account, amount; block, account, event 순).
       저장소의 usdt_blacklist 폴더에 all.parquet 로 둔다 (src/store/views.py 의 view usdt_blacklist 가 읽는다).
@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.pipeline.stage_0.db_conncet import get_duckdb_connection
-from src.trx.append_addresses import append_missing
+from src.store.append_addresses import append_missing
 
 EVENTS = {"AddedBlackList": "added", "RemovedBlackList": "removed", "DestroyedBlackFunds": "destroyed"}
 

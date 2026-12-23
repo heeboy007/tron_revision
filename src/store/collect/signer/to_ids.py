@@ -18,8 +18,8 @@ import argparse
 from pathlib import Path
 
 from src.pipeline.stage_0.db_conncet import get_duckdb_connection
-from src.trx.append_addresses import append_missing
-from src.trx.check_addresses import BODY, WELL_FORMED
+from src.store.append_addresses import append_missing
+from src.store.check_addresses import BODY, WELL_FORMED
 
 FINGERPRINT = "SELECT count(*), coalesce(sum(hash(block_number, tx_hash, signer_idx, n_signers, permission_id)::HUGEINT), 0) FROM {source}"
 

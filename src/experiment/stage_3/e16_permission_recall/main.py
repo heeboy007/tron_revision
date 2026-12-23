@@ -9,7 +9,7 @@ from src.experiment.stage_3.e7_transfer_overlap.main import pair_key, contains
 
 """권한 기록으로 이어진 provider - recipient 쌍 가운데 RDH / SDH 가 고른 쌍이 얼마나 되는지 센다.
 
-권한 기록 (account_permission: src/store/collect/permission) 은 계정의 권한에 올라 있는 key 의 목록이다. owner 와 active 권한만 쓴다
+권한 기록 (stage 0 의 p12: 저장소의 account_permission) 은 계정의 권한에 올라 있는 key 의 목록이다. owner 와 active 권한만 쓴다
 (witness 권한은 블록 생산에 서명하는 권한이라 쓰지 않는다).
 다른 계정의 주소가 key 로 올라 있으면 그 계정이 이 계정의 거래에 서명할 수 있다. 창 k 의 권한 상태는 계정마다
 창 k 가 끝나기 전의 마지막 변경이다 (권한 변경은 권한 전체를 새로 쓴다). 그 전에 변경한 기록이 없는 계정 (recorded 가 아닌 계정) 은
@@ -168,7 +168,7 @@ if __name__ == "__main__":
     parser.add_argument("--sdh", type=Path, help="stage 2 p2 parquet of the window")
     parser.add_argument("--usdt-history-transfers", type=Path, nargs="+", help="p3 parquets: history windows, the observed window last")
     parser.add_argument("--trx-history-transfers", type=Path, nargs="+", help="p9 parquets of the same windows")
-    parser.add_argument("--permission", type=Path, help="account_permission folder of the store (parquet files: account, block, kind, key)")
+    parser.add_argument("--permission", type=Path, help="p12 parquet: permission keys (account, block, kind, key)")
     parser.add_argument("--window", type=int, help="window number")
     parser.add_argument("--window-size", type=int, default=200_000, help="blocks per window")
     parser.add_argument("-o", "--output", type=Path, help="output parquet: the linked pairs with every column")
@@ -176,7 +176,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     end_block = (args.window + 1) * args.window_size
-    keys = pd.concat([pd.read_parquet(file, columns=["account", "block", "kind", "key"], engine="pyarrow") for file in sorted(args.permission.glob("*.parquet"))])
+    keys = pd.read_parquet(args.permission, columns=["account", "block", "kind", "key"], engine="pyarrow")
     # 변경 자체는 남기고 (그 계정의 상태를 안다), witness 권한의 key 만 뺀다. 변경마다 owner 권한의 줄이 있으므로 계정이 빠지지 않는다
     keys = keys[keys["kind"] != "witness"]
     state = permission_state(keys, end_block)

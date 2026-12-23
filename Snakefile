@@ -20,7 +20,6 @@ def calcualte_windows(is_lagged = False):
     return [*range(start, end)]
 
 import json
-from pathlib import Path
 
 # ---- 개발 창과 확인 창 ----
 # 창 범위는 전부 config.json 에서 읽는다: 개발 창은 dev_*, 확인 창은 confirm_*.
@@ -87,14 +86,14 @@ STAGE3_E11_WINDOWS = [w for w in STAGE3_E7_WINDOWS if w + 1 <= TRX_END_WINDOW]
 STAGE3_E11_DEV_WINDOWS = [w for w in STAGE3_E11_WINDOWS if w < DEV_END_WINDOW]          # 다음 창도 개발 창이어야 한다
 STAGE3_E11_CONFIRM_WINDOWS = [w for w in STAGE3_E11_WINDOWS if w > DEV_END_WINDOW]
 
-# 활성화 기록을 쓰는 단계 (e15). config.json 의 activation_table (src/store/collect/activation/build.py 의 표) 이 있을 때만, 개발 창에서 돈다.
-ACTIVATION_TABLE = config.get("activation_table")
-STAGE3_E15_WINDOWS = STAGE3_E11_DEV_WINDOWS if ACTIVATION_TABLE else []
+# 활성화 기록을 쓰는 단계 (p13, e15). account_activation 에 조회해 둔 주소가 있는 마지막 창까지만 돈다:
+# config.json 의 activation_end_window_no (없으면 돌지 않는다).
+ACTIVATION_END_WINDOW = config.get("activation_end_window_no")
+STAGE3_E15_WINDOWS = [w for w in STAGE3_E11_WINDOWS if ACTIVATION_END_WINDOW is not None and w <= ACTIVATION_END_WINDOW]
 
-# 권한 기록을 쓰는 단계 (e16). config.json 의 permission_table (저장소의 account_permission 폴더) 에 파일이 있을 때만 돈다.
-PERMISSION_TABLE = config.get("permission_table")
-PERMISSION_FILES = sorted(str(file) for file in Path(PERMISSION_TABLE).glob("*.parquet")) if PERMISSION_TABLE else []
-STAGE3_E16_WINDOWS = STAGE3_E11_WINDOWS if PERMISSION_FILES else []
+def stage3_e15_flag(windows):
+    """매크로 규칙에 넘길 인자: 그 규칙의 창이 모두 e15 의 창일 때만 활성화 관계의 숫자를 만든다."""
+    return "--activation" if windows and set(windows) <= set(STAGE3_E15_WINDOWS) else ""
 
 rule all:
     input:
@@ -155,7 +154,7 @@ rule all:
             w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
         expand("data/pipeline/stage_3_lp_features/w{w}/e15_{heuristic}_activation_relations_summary.json",
             w=STAGE3_E15_WINDOWS, heuristic=["rdh", "sdh"]),
-        expand("data/pipeline/stage_3_lp_features/w{w}/e16_permission_recall_summary.json", w=STAGE3_E16_WINDOWS),
+        expand("data/pipeline/stage_3_lp_features/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_WINDOWS),
         expand("data/pipeline/stage_3_lp_features/w{w}/e11_{heuristic}_two_layer_overlap_summary.json",
             w=STAGE3_E11_WINDOWS, heuristic=["rdh", "sdh"]),
         expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json",
@@ -723,62 +722,86 @@ rule STAGE3_E14_SIGNER_RELATIONS:
             --summary {output.summary}
         """
 
+# 권한 변경 기록 전부 (account_permission): 계정마다, 변경마다, 권한에 올라간 key 마다 한 줄 (e16 이 쓴다)
+rule STAGE0_P12_CACHE_ACCOUNT_PERMISSION:
+    resources:
+        mem_mb=4096
+    input: 
+        code="src/pipeline/stage_0/creator/st0_p12_cache_account_permission.py"
+    output: 
+        "data/pipeline/stage_0_dataset/account_permission/p12_account_permission.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.creator.st0_p12_cache_account_permission \
+            --output {output}
+        """
+
+# 조회한 주소마다 누가 언제 활성화했는가 (account_activation; e15 가 쓴다)
+rule STAGE0_P13_CACHE_ACCOUNT_ACTIVATION:
+    resources:
+        mem_mb=4096
+    input: 
+        code="src/pipeline/stage_0/creator/st0_p13_cache_account_activation.py"
+    output: 
+        "data/pipeline/stage_0_dataset/account_activation/p13_account_activation.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.creator.st0_p13_cache_account_activation \
+            --output {output}
+        """
+
 # e12 의 쌍 표에 활성화 관계를 붙인다: 한쪽이 다른 쪽을 활성화했는가, 같은 계정이 둘을 활성화했는가
-if ACTIVATION_TABLE:
-    rule STAGE3_E15_ACTIVATION_RELATIONS:
-        resources:
-            mem_mb=2048
-        input: 
-            code="src/experiment/stage_3/e15_activation_relations/main.py",
-            pairs="data/pipeline/stage_3_lp_features/w{window}/e12_{heuristic}_outside_transfers.parquet",
-            activation=ACTIVATION_TABLE
-        output: 
-            parquet="data/pipeline/stage_3_lp_features/w{window}/e15_{heuristic}_activation_relations.parquet",
-            summary="data/pipeline/stage_3_lp_features/w{window}/e15_{heuristic}_activation_relations_summary.json"
-        shell:
-            """
-            python -m src.experiment.stage_3.e15_activation_relations.main \
-                --pairs {input.pairs} \
-                --activation {input.activation} \
-                --window {wildcards.window} \
-                --output {output.parquet} \
-                --summary {output.summary}
-            """
+rule STAGE3_E15_ACTIVATION_RELATIONS:
+    resources:
+        mem_mb=2048
+    input: 
+        code="src/experiment/stage_3/e15_activation_relations/main.py",
+        pairs="data/pipeline/stage_3_lp_features/w{window}/e12_{heuristic}_outside_transfers.parquet",
+        activation="data/pipeline/stage_0_dataset/account_activation/p13_account_activation.parquet"
+    output: 
+        parquet="data/pipeline/stage_3_lp_features/w{window}/e15_{heuristic}_activation_relations.parquet",
+        summary="data/pipeline/stage_3_lp_features/w{window}/e15_{heuristic}_activation_relations_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e15_activation_relations.main \
+            --pairs {input.pairs} \
+            --activation {input.activation} \
+            --window {wildcards.window} \
+            --output {output.parquet} \
+            --summary {output.summary}
+        """
 
 # 권한으로 이어진 쌍 가운데 RDH / SDH 가 고른 쌍, 그리고 직접 이체와의 비교
-if PERMISSION_FILES:
-    rule STAGE3_E16_PERMISSION_RECALL:
-        resources:
-            mem_mb=12288
-        input: 
-            code="src/experiment/stage_3/e16_permission_recall/main.py",
-            e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
-            chi="data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W" + str(STAGE1_E4_MAIN_BUCKET_WIDTH) + "_chi_by_pair.parquet",
-            standing="data/pipeline/stage_0_dataset/w{window}/p8_standing_pairs.parquet",
-            rdh="data/pipeline/stage_2_heuristic_component/w{window}/p1_rdh_pairs.parquet",
-            sdh="data/pipeline/stage_2_heuristic_component/w{window}/p2_sdh_pairs.parquet",
-            usdt_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
-            trx_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"),
-            permission=PERMISSION_FILES
-        output: 
-            parquet="data/pipeline/stage_3_lp_features/w{window}/e16_permission_recall.parquet",
-            summary="data/pipeline/stage_3_lp_features/w{window}/e16_permission_recall_summary.json"
-        params:
-            permission=PERMISSION_TABLE
-        shell:
-            """
-            python -m src.experiment.stage_3.e16_permission_recall.main \
-                --chi {input.chi} \
-                --standing {input.standing} \
-                --rdh {input.rdh} \
-                --sdh {input.sdh} \
-                --usdt-history-transfers {input.usdt_history_transfers} \
-                --trx-history-transfers {input.trx_history_transfers} \
-                --permission {params.permission} \
-                --window {wildcards.window} \
-                --output {output.parquet} \
-                --summary {output.summary} > /dev/null
-            """
+rule STAGE3_E16_PERMISSION_RECALL:
+    resources:
+        mem_mb=12288
+    input: 
+        code="src/experiment/stage_3/e16_permission_recall/main.py",
+        e7_code="src/experiment/stage_3/e7_transfer_overlap/main.py",
+        chi="data/pipeline/stage_1_rdh_thresholds/w{window}/e4_W" + str(STAGE1_E4_MAIN_BUCKET_WIDTH) + "_chi_by_pair.parquet",
+        standing="data/pipeline/stage_0_dataset/w{window}/p8_standing_pairs.parquet",
+        rdh="data/pipeline/stage_2_heuristic_component/w{window}/p1_rdh_pairs.parquet",
+        sdh="data/pipeline/stage_2_heuristic_component/w{window}/p2_sdh_pairs.parquet",
+        usdt_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p3_usdt_transfers.parquet"),
+        trx_history_transfers=stage3_e7_history("data/pipeline/stage_0_dataset/w{window}/p9_trx_transfers.parquet"),
+        permission="data/pipeline/stage_0_dataset/account_permission/p12_account_permission.parquet"
+    output: 
+        parquet="data/pipeline/stage_3_lp_features/w{window}/e16_permission_recall.parquet",
+        summary="data/pipeline/stage_3_lp_features/w{window}/e16_permission_recall_summary.json"
+    shell:
+        """
+        python -m src.experiment.stage_3.e16_permission_recall.main \
+            --chi {input.chi} \
+            --standing {input.standing} \
+            --rdh {input.rdh} \
+            --sdh {input.sdh} \
+            --usdt-history-transfers {input.usdt_history_transfers} \
+            --trx-history-transfers {input.trx_history_transfers} \
+            --permission {input.permission} \
+            --window {wildcards.window} \
+            --output {output.parquet} \
+            --summary {output.summary} > /dev/null
+        """
 
 # 논문에 들어가는 숫자: 모든 창의 산출물을 모아 매크로 파일 하나로 만든다. 원고(main.tex)는 이 파일만 읽는다.
 PAPER_WINDOWS = STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS
@@ -886,8 +909,8 @@ if STAGE3_E11_DEV_WINDOWS:
             e12_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
             e14=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
             e14_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
-            e16=expand("data/pipeline/stage_3_lp_features/w{w}/e16_permission_recall_summary.json", w=[w for w in STAGE3_E11_DEV_WINDOWS if w in STAGE3_E16_WINDOWS]),
-            e15=expand("data/pipeline/stage_3_lp_features/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E15_WINDOWS, heuristic=["rdh", "sdh"]),
+            e16=expand("data/pipeline/stage_3_lp_features/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_DEV_WINDOWS),
+            e15=expand("data/pipeline/stage_3_lp_features/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E11_DEV_WINDOWS if stage3_e15_flag(STAGE3_E11_DEV_WINDOWS) else [], heuristic=["rdh", "sdh"]),
             e6_trx=expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1)),
             e13=expand("data/pipeline/stage_3_lp_features/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1), layer=["usdt", "trx"])
         output: 
@@ -896,8 +919,7 @@ if STAGE3_E11_DEV_WINDOWS:
             first=STAGE3_E11_DEV_WINDOWS[0],
             last=STAGE3_E11_DEV_WINDOWS[-1],
             history=STAGE3_E7_HISTORY_WINDOWS,
-            activation="--activation" if STAGE3_E15_WINDOWS else "",
-            permission="--permission" if STAGE3_E16_WINDOWS else ""
+            activation=stage3_e15_flag(STAGE3_E11_DEV_WINDOWS)
         shell:
             """
             python -m src.paper.make_numbers_two_layer \
@@ -905,8 +927,7 @@ if STAGE3_E11_DEV_WINDOWS:
                 --windows {params.first} {params.last} \
                 --history-windows {params.history} \
                 --prefix Tl \
-                {params.activation} \
-                {params.permission} \
+                {params.activation} --permission \
                 --output {output}
             """
 
@@ -922,7 +943,8 @@ if STAGE3_E11_CONFIRM_WINDOWS:
             e12_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e12_{heuristic}_outside_transfers_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
             e14=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
             e14_summary=expand("data/pipeline/stage_3_lp_features/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
-            e16=expand("data/pipeline/stage_3_lp_features/w{w}/e16_permission_recall_summary.json", w=[w for w in STAGE3_E11_CONFIRM_WINDOWS if w in STAGE3_E16_WINDOWS]),
+            e16=expand("data/pipeline/stage_3_lp_features/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS),
+            e15=expand("data/pipeline/stage_3_lp_features/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS if stage3_e15_flag(STAGE3_E11_CONFIRM_WINDOWS) else [], heuristic=["rdh", "sdh"]),
             e6_trx=expand("data/pipeline/stage_3_lp_features/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1)),
             e13=expand("data/pipeline/stage_3_lp_features/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1), layer=["usdt", "trx"])
         output: 
@@ -931,7 +953,7 @@ if STAGE3_E11_CONFIRM_WINDOWS:
             first=STAGE3_E11_CONFIRM_WINDOWS[0],
             last=STAGE3_E11_CONFIRM_WINDOWS[-1],
             history=STAGE3_E7_HISTORY_WINDOWS,
-            permission="--permission" if STAGE3_E16_WINDOWS else ""
+            activation=stage3_e15_flag(STAGE3_E11_CONFIRM_WINDOWS)
         shell:
             """
             python -m src.paper.make_numbers_two_layer \
@@ -939,7 +961,7 @@ if STAGE3_E11_CONFIRM_WINDOWS:
                 --windows {params.first} {params.last} \
                 --history-windows {params.history} \
                 --prefix CfTl \
-                {params.permission} \
+                {params.activation} --permission \
                 --output {output}
             """
 

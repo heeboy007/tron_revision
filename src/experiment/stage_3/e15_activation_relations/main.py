@@ -9,7 +9,7 @@ from src.util.base_path import create_dir
 """e12 의 쌍 표에 활성화 관계를 붙인다: provider 와 recipient 가운데 한쪽이 다른 쪽을 활성화했는가, 같은 계정이 둘을 활성화했는가.
 
 활성화 = 계정에 처음 TRX (또는 TRC-10) 를 보내거나 계정 생성 거래를 내서 그 계정을 체인에 올린 것. 그렇게 한 계정이 활성화 주체다
-(src/store/collect/activation/build.py 의 표). 관찰 창의 끝보다 뒤에 일어난 활성화는 쓰지 않는다.
+(stage 0 의 p13: 저장소의 account_activation). 관찰 창의 끝보다 뒤에 일어난 활성화는 쓰지 않는다.
 
 같은 활성화 주체에는 상한을 두지 않는다. 활성화 주체가 활성화한 계정의 수는 우리가 조회한 주소들 안에서만 알 수 있어서
 (그 계정이 체인 전체에서 활성화한 수가 아니다) 상한을 세울 값이 없기 때문이다. 대신 대조 쌍에서 같은 것을 세어 나란히 둔다.
@@ -65,7 +65,7 @@ def summarize(table: pd.DataFrame) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="--- activation relations of the pairs of e12 ---")
     parser.add_argument("--pairs", type=Path, help="e12 parquet of the window (every row is kept)")
-    parser.add_argument("--activation", type=Path, help="activation table made by src/store/collect/activation/build.py")
+    parser.add_argument("--activation", type=Path, help="p13 parquet: activations (account, activator, block, status)")
     parser.add_argument("--window", type=int, help="observed window number")
     parser.add_argument("--window-size", type=int, default=200_000, help="blocks per window")
     parser.add_argument("-o", "--output", type=Path, help="output parquet: the rows of e12 (kind, case, provider, recipient, within_two_hops) with the new columns")

@@ -66,7 +66,7 @@ if __name__ == "__main__":
         temp_directory=Path(alterable_conf["st0_duckdb_tmp"])
     )
     has_view = con.execute("SELECT count(*) FROM duckdb_views() WHERE view_name = 'usdt_signer'").fetchone()[0] == 1
-    assert has_view, "view usdt_signer 가 없다 (src/signer 로 서명자를 뽑고 src/store/views.py 를 다시 돌린다)"
+    assert has_view, "view usdt_signer 가 없다 (저장소에 usdt_signer 폴더를 두고 src/store/views.py 를 다시 돌린다)"
 
     start = window_no * conf["window_block_size"]
     end = (window_no + 1) * conf["window_block_size"]

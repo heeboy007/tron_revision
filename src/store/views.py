@@ -1,4 +1,4 @@
-"""split.py 가 만든 parquet 폴더들과 TRX 이체 폴더(trx_tx, src/trx/to_ids.py), USDT 서명자 폴더(usdt_signer, src/signer/to_ids.py), USDT 동결 이벤트 폴더(usdt_blacklist, src/store/collect/blacklist/build.py), 권한 기록 폴더(account_permission)와 계정 생성 기록 폴더(account_create; 둘 다 src/store/collect/permission)를 읽는 view 를 DuckDB 파일 하나에 만든다.
+"""split.py 가 만든 parquet 폴더들과 TRX 이체 폴더(trx_tx, src/store/to_ids.py), USDT 서명자 폴더(usdt_signer), USDT 동결 이벤트 폴더(usdt_blacklist, src/store/collect/blacklist/build.py), 권한 기록 폴더(account_permission)와 계정 생성 기록 폴더(account_create; 둘 다 src/store/collect/permission)를 읽는 view 를 DuckDB 파일 하나에 만든다.
 
 폴더는 여러 곳에 나뉘어 있어도 된다 (예: 자주 쓰는 창은 내장 디스크, 나머지는 SSD). --roots 로 준 곳마다
 {root}/{표}/*.parquet 를 찾아 표마다 view 하나로 묶는다. 같은 이름의 파일이 두 곳에 있으면 행이 두 번 읽히므로 멈춘다.
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import duckdb
 
-TABLES = ["account_create", "account_permission", "address_identity", "blocks", "resource_tx", "resource_tx_hash", "resource_tx_multisig", "trx_tx", "trx_tx_hash",
+TABLES = ["account_activation", "account_create", "account_permission", "address_identity", "blocks", "resource_tx", "resource_tx_hash", "resource_tx_multisig", "trx_tx", "trx_tx_hash",
           "usdt_blacklist", "usdt_signer", "usdt_signer_hash", "usdt_tx", "usdt_tx_hash"]
 
 if __name__ == "__main__":

@@ -10,9 +10,10 @@ status : ok          활성화 주체를 찾았다
          no_account  create_time 이 없다 (활성화된 적이 없거나 조회되지 않은 주소)
          no_tx       create_time 은 있으나 위 조건의 거래가 받아 둔 20건 안에 없다
 
-활성화 주체의 주소가 address_identity 에 없으면 새 id 를 준다 (src/trx/append_addresses.py 의 append_missing).
+활성화 주체의 주소가 address_identity 에 없으면 새 id 를 준다 (src/store/append_addresses.py 의 append_missing).
 --write 를 주지 않으면 세기만 한다 (표도 쓰지 않는다).
 출력: {output} (account, activator, block, kind, status; account 순). activator 와 block 은 status 가 ok 일 때만 있다.
+      저장소의 account_activation 폴더에 all.parquet 로 둔다 (src/store/views.py 의 view account_activation; stage 0 의 p13 이 읽는다).
       원문 주소는 출력에 넣지 않는다.
 """
 import argparse
@@ -22,7 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.pipeline.stage_0.db_conncet import get_duckdb_connection
-from src.trx.append_addresses import append_missing
+from src.store.append_addresses import append_missing
 
 KINDS = {"TransferContract": "trx_transfer", "TransferAssetContract": "trc10_transfer", "AccountCreateContract": "account_create"}
 AROUND_CREATE_MS = 60_000

@@ -1,4 +1,4 @@
-"""TRX 이체 수집본의 주소가 tron.db 의 address_identity 에 얼마나 들어 있는지 확인한다.
+"""주소가 tron.db 의 address_identity 에 얼마나 들어 있는지 확인한다.
 
 수집본 (collect1): 창마다 w{창}.parquet, 완료 표시는 w{창}.done.json.
   열: block_number, tx_index, tx_id, block_ts_ms, owner_address, to_address, amount
@@ -19,10 +19,8 @@ from src.pipeline.stage_0.db_conncet import get_duckdb_connection
 BODY = "unhex(substr(hex({col}), 3))"  # 21바이트 주소에서 앞의 0x41 을 뗀 본체
 WELL_FORMED = "octet_length({col}) = 21 AND hex({col})[1:2] = '41'"
 
-
 def completed_windows(trx_dir: Path, first: int, last: int) -> list[int]:
     return [w for w in range(first, last + 1) if (trx_dir / f"w{w}.done.json").exists() and (trx_dir / f"w{w}.parquet").exists()]
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="--- TRX transfers: how many of their addresses are in address_identity ---")

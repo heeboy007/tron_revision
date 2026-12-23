@@ -23,7 +23,7 @@ from dotenv import load_dotenv
 from src.store.collect.activation.collect import RateLimit, request_json
 
 TRONGRID = "https://api.trongrid.io"
-USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"            # src/signer/recover.py 의 USDT 와 같은 컨트랙트
+USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"            # USDT (TRC-20) 컨트랙트
 EVENTS = ["AddedBlackList", "RemovedBlackList", "DestroyedBlackFunds"]
 PAGE = 200
 

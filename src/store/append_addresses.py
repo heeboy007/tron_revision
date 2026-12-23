@@ -5,7 +5,7 @@ address_identity 는 parquet 폴더(src/store)이고 --db 의 view 로 읽는다
 (INTEGER 의 상한 2,147,483,647 까지 쓰지 않는다) 비어 있는 구간 (1,000,000,000 ~ 1,999,999,999) 에서 그 구간의 마지막 id 다음부터 붙인다.
 이미 있는 주소는 건너뛰므로, 다시 돌리면 그때 새로 나온 주소만 추가된다.
 
-이 파일을 직접 돌리면 TRX 이체 수집본의 주소를 넣는다. 다른 출처(예: src/signer/to_ids.py)는 append_missing 을 불러 쓴다.
+이 파일을 직접 돌리면 TRX 이체 수집본의 주소를 넣는다. 다른 출처(예: src/store/collect 의 build.py 들)는 append_missing 을 불러 쓴다.
 --write 를 주지 않으면 추가할 수와 id 범위만 센다.
 출력: {out}/ids_{첫 id, 10자리}.parquet (address_id, true_address), 기록 json (출처, 추가한 수, 첫 id, 마지막 id; 주소는 적지 않는다).
 """
@@ -15,10 +15,15 @@ from datetime import datetime
 from pathlib import Path
 
 from src.pipeline.stage_0.db_conncet import get_duckdb_connection
-from src.trx.check_addresses import BODY, WELL_FORMED, completed_windows
+from src.store.check_addresses import BODY, WELL_FORMED, completed_windows
 
 TOP_LAST = 2_100_000_000                                # 이 번호까지만 쓴다. INTEGER 의 상한(2,147,483,647)에 붙이지 않는다
 GAP_FIRST, GAP_LAST = 1_000_000_000, 1_999_999_999      # 기존 id 가 없는 구간
+BODY = "unhex(substr(hex({col}), 3))"  # 21바이트 주소에서 앞의 0x41 을 뗀 본체
+WELL_FORMED = "octet_length({col}) = 21 AND hex({col})[1:2] = '41'"
+
+def completed_windows(trx_dir: Path, first: int, last: int) -> list[int]:
+    return [w for w in range(first, last + 1) if (trx_dir / f"w{w}.done.json").exists() and (trx_dir / f"w{w}.parquet").exists()]
 
 
 def first_new_id(con, n_new: int) -> int:
