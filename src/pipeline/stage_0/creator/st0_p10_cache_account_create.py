@@ -34,10 +34,8 @@ if __name__ == "__main__":
     create_dir(output_path.parent)
 
     alterable_conf = read_json("configs/stage_0_dataset/common_alterable_config.json")
-    assert "st0_ac_duckdb" in alterable_conf, "STAGE_0_AC_PATH 가 .env 에 없다 (alterable_config 를 다시 만든다)"
-
     con = get_duckdb_connection(
-        db_path=Path(alterable_conf["st0_ac_duckdb"]),
+        db_path=Path(alterable_conf["st0_duckdb"]),
         memory_limit="4GB",
         threads=2,
         temp_directory=Path(alterable_conf["st0_duckdb_tmp"])

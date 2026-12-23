@@ -4,7 +4,7 @@ from pathlib import Path
 
 from src.paper.make_numbers import Macros, integer, decimal, percent, read_json
 
-"""e11 (USDT 와 TRX 두 계층의 겹침), e12 (두 걸음 경로, 양 끝의 활동, 생성 기록), e14 (서명 관계), e13 과 TRX 판 e6 (상한) 의 산출물을 모아
+"""e11 (USDT 와 TRX 두 계층의 겹침), e12 (두 걸음 경로, 양 끝의 활동, 생성 기록), e14 (서명 관계), e15 (활성화 관계; --activation 을 줄 때만), e16 (권한 기록과의 대조; --permission 을 줄 때만), e13 과 TRX 판 e6 (상한) 의 산출물을 모아
 원고가 쓰는 매크로 파일을 만든다. 쌍은 표 4 와 같은 기준으로 센다: 쌍마다 처음 잰 창에서 한 번, 대조는 그 창에서 뽑은 것만."""
 
 E11_COLUMNS = ["kind", "case", "provider", "recipient", "trx_history_provider_to_recipient", "trx_history_recipient_to_provider",
@@ -12,9 +12,11 @@ E11_COLUMNS = ["kind", "case", "provider", "recipient", "trx_history_provider_to
 E14_COLUMNS = ["provider", "recipient", "provider_signs_recipient", "recipient_signs_provider", "common_usdt_signer",
                "recipient_signs_provider_delegations", "provider_key_signs_recipient", "signer_related_usdt_only", "signer_related",
                "recipient_has_usdt_signer"]
+E15_COLUMNS = ["provider", "recipient", "provider_looked_up", "recipient_looked_up", "provider_activator", "recipient_activator",
+               "provider_activated_recipient", "recipient_activated_provider", "same_activator", "activation_direct"]
 
-def read_pairs(root: Path, rule: str, windows: list) -> pd.DataFrame:
-    """창마다 e12 의 표에 e11 과 e14 의 열을 붙여 모은다 (세 표는 행이 같다)."""
+def read_pairs(root: Path, rule: str, windows: list, activation: bool) -> pd.DataFrame:
+    """창마다 e12 의 표에 e11 과 e14 의 열을 (activation 이면 e15 의 열도) 붙여 모은다 (표들은 행이 같다)."""
     tables = []
     for w in windows:
         folder = root / f"stage_3_lp_features/w{w}"
@@ -25,8 +27,13 @@ def read_pairs(root: Path, rule: str, windows: list) -> pd.DataFrame:
         e14 = pd.read_parquet(folder / f"e14_{rule}_signer_relations.parquet", columns=E14_COLUMNS, engine="pyarrow")
         assert len(e14) == len(e12) and (e14["provider"].to_numpy() == e12["provider"].to_numpy()).all() \
             and (e14["recipient"].to_numpy() == e12["recipient"].to_numpy()).all(), f"창 {w}: e14 와 e12 의 행이 다르다"
-        tables.append(pd.concat([e12, e11.drop(columns=["kind", "case", "provider", "recipient"]),
-                                 e14.drop(columns=["provider", "recipient"])], axis=1).assign(window=w))
+        parts = [e12, e11.drop(columns=["kind", "case", "provider", "recipient"]), e14.drop(columns=["provider", "recipient"])]
+        if activation:
+            e15 = pd.read_parquet(folder / f"e15_{rule}_activation_relations.parquet", columns=E15_COLUMNS, engine="pyarrow")
+            assert len(e15) == len(e12) and (e15["provider"].to_numpy() == e12["provider"].to_numpy()).all() \
+                and (e15["recipient"].to_numpy() == e12["recipient"].to_numpy()).all(), f"창 {w}: e15 와 e12 의 행이 다르다"
+            parts.append(e15.drop(columns=["provider", "recipient"]))
+        tables.append(pd.concat(parts, axis=1).assign(window=w))
     table = pd.concat(tables, ignore_index=True)
     table["trx_direct_history"] = table["trx_history_provider_to_recipient"] | table["trx_history_recipient_to_provider"]
     table["related_history_trx_direct"] = table["usdt_related_history"] | table["trx_direct_history"]      # TRX 는 직접 이체만 센 판
@@ -35,9 +42,9 @@ def read_pairs(root: Path, rule: str, windows: list) -> pd.DataFrame:
     table["both_active"] = table["provider_active"] & table["recipient_active"]
     return table
 
-def pair_numbers(m: Macros, root: Path, windows: list):
+def pair_numbers(m: Macros, root: Path, windows: list, activation: bool):
     for rule, tag in [("rdh", "RDH"), ("sdh", "SDH")]:
-        every_window = read_pairs(root, rule, windows)
+        every_window = read_pairs(root, rule, windows, activation)
         is_case = every_window["kind"] == "case"
         m.add(f"{tag}PairWindows", integer(is_case.sum()))
         cases = every_window[is_case].sort_values("window", kind="stable").drop_duplicates(["provider", "recipient"])
@@ -106,6 +113,18 @@ def pair_numbers(m: Macros, root: Path, windows: list):
             m.add(f"{who}CorroboratedPct", share(rows["corroborated"]))
             m.add(f"{who}OnlyDelegationN", integer((~rows["corroborated"]).sum()))
             m.add(f"{who}OnlyDelegationPct", share(~rows["corroborated"]))
+            # 활성화 관계 (e15): 한쪽이 다른 쪽을 활성화한 쌍, 같은 계정이 둘을 활성화한 쌍 (상한 없음)
+            if activation:
+                assert (rows["provider_looked_up"] & rows["recipient_looked_up"]).all(), f"{who}: 활성화 기록을 조회하지 않은 주소가 있다"
+                m.add(f"{who}ActKnownN", integer(((rows["provider_activator"] >= 0) & (rows["recipient_activator"] >= 0)).sum()))
+                m.add(f"{who}ActDirectN", integer(rows["activation_direct"].sum()))
+                m.add(f"{who}ActDirectPct", share(rows["activation_direct"]))
+                m.add(f"{who}ActPtoRN", integer(rows["provider_activated_recipient"].sum()))
+                m.add(f"{who}ActRtoPN", integer(rows["recipient_activated_provider"].sum()))
+                m.add(f"{who}ActSameN", integer(rows["same_activator"].sum()))
+                m.add(f"{who}ActSamePct", share(rows["same_activator"]))
+                m.add(f"{who}BeyondTwoActDirectN", integer(beyond["activation_direct"].sum()))
+                m.add(f"{who}OnlyDelegationActDirectN", integer((~rows["corroborated"] & rows["activation_direct"]).sum()))
 
 def signer_numbers(m: Macros, root: Path, windows: list):
     """e14 의 요약에서: controller filter 로만 빠진 쌍의 서명 관계 (창마다 센 것), USDT 쪽에서 가장 큰 key."""
@@ -117,6 +136,37 @@ def signer_numbers(m: Macros, root: Path, windows: list):
         m.add(f"{tag}FleetRemovedSignerUsdtOnlyN", integer(sum(r["n_signer_related_usdt_only"] for r in removed)))
     keys = [read_json(root / f"stage_3_lp_features/w{w}/e14_rdh_signer_relations_summary.json")["usdt_keys"] for w in windows]
     m.add("UsdtKeyLargest", integer(max(k["largest_key_size"] for k in keys)))
+
+PERMISSION_RULES = [("delegation", "Any"), ("direct_transfer", "Transfer"), ("merged", "Merged"), ("rdh", "RDH"),
+                    ("standing", "Standing"), ("exclusive", "Exclusive"), ("sdh", "SDH"), ("rdh_or_sdh", "Either")]
+
+def permission_numbers(m: Macros, root: Path, windows: list):
+    """e16 의 요약에서: 규칙마다 고른 쌍 가운데 권한으로 이어진 쌍의 비율과, 권한으로 이어진 쌍 가운데 그 규칙이 고른 비율.
+    창마다 센 수를 더한다 (같은 쌍이 여러 창에 있으면 창마다 센다).
+    Perm...    : 한쪽이라도 권한을 바꾼 기록이 있는 쌍만 센 것
+    PermAll... : 모집단의 쌍 전부를 센 것"""
+    summaries = [read_json(root / f"stage_3_lp_features/w{w}/e16_permission_recall_summary.json") for w in windows]
+    for key, prefix in [("rules", "Perm"), ("rules_all", "PermAll")]:
+        total = lambda name, field: sum(summary[key][name][field] for summary in summaries)
+        linked, direct_key = total("delegation", "n_linked"), total("delegation", "n_direct_key")
+        m.add(f"{prefix}PairN", integer(total("delegation", "n")))
+        m.add(f"{prefix}LinkedN", integer(linked))
+        m.add(f"{prefix}KeyN", integer(direct_key))                      # 한쪽이 다른 쪽의 key 인 쌍
+        for name, tag in PERMISSION_RULES:
+            n, n_linked = total(name, "n"), total(name, "n_linked")
+            m.add(f"{prefix}{tag}N", integer(n))
+            m.add(f"{prefix}{tag}LinkedN", integer(n_linked))
+            m.add(f"{prefix}{tag}LinkedPct", percent(n_linked, n))
+            m.add(f"{prefix}{tag}PerLinked", per_one(n, n_linked))       # 권한으로 이어진 쌍 하나당 고른 쌍의 수
+            m.add(f"{prefix}{tag}KeyPct", percent(total(name, "n_direct_key"), n))
+            m.add(f"{prefix}{tag}FoundPct", percent(n_linked, linked))
+            m.add(f"{prefix}{tag}KeyFoundPct", percent(total(name, "n_direct_key"), direct_key))
+
+def per_one(n: int, n_hit: int) -> str:
+    """n / n_hit. 10 미만이면 소수 1자리, 그 이상은 정수."""
+    if n_hit == 0:
+        return "--"
+    return decimal(n / n_hit, 1) if n / n_hit < 10 else integer(round(n / n_hit))
 
 def cap_numbers(m: Macros, root: Path, cap_windows: list, windows: list):
     """상한과 분리도: TRX 의 수취인 상한 (e6), 두 계층의 자금원 상한 (e13), 만든 주소의 상한 (e12)."""
@@ -132,11 +182,13 @@ def cap_numbers(m: Macros, root: Path, cap_windows: list, windows: list):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="--- paper: e11, e12, e13, e14 outputs -> macros ---")
+    parser = argparse.ArgumentParser(description="--- paper: e11, e12, e13, e14, e15 outputs -> macros ---")
     parser.add_argument("--data-root", type=Path, help="data/pipeline")
     parser.add_argument("--windows", type=int, nargs=2, help="first and last window of e11 / e12")
     parser.add_argument("--history-windows", type=int, help="number of history windows of e11 (the caps of these windows are read too)")
     parser.add_argument("--prefix", type=str, default="Tl", help="prefix of every macro name (letters only)")
+    parser.add_argument("--activation", action="store_true", help="also read e15 (activation relations) and write its macros")
+    parser.add_argument("--permission", action="store_true", help="also read e16 (permission records) and write its macros")
     parser.add_argument("-o", "--output", type=Path, help="output tex file")
     args = parser.parse_args()
 
@@ -147,8 +199,10 @@ if __name__ == "__main__":
     m.add("WinFirst", str(windows[0]))
     m.add("WinLast", str(windows[-1]))
     m.add("NWin", str(len(windows)))
-    pair_numbers(m, args.data_root, windows)
+    pair_numbers(m, args.data_root, windows, args.activation)
     signer_numbers(m, args.data_root, windows)
+    if args.permission:
+        permission_numbers(m, args.data_root, windows)
     cap_numbers(m, args.data_root, cap_windows, windows)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)

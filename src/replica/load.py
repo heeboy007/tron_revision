@@ -1,7 +1,7 @@
 """extract.py 가 만든 parquet 묶음을 DuckDB 파일 하나로 불러온다.
 
 만든 파일을 STAGE_0_DUCKDB_PATH 로 지정하면 파이프라인(main.py)이 tron.db 대신 이 파일을 읽는다.
-trx_tx, usdt_signer, account_create 폴더가 있으면 같이 불러온다: 그때는 STAGE_0_TRX_PATH 와 STAGE_0_AC_PATH 도 이 파일로 지정한다.
+trx_tx, usdt_signer, account_create 폴더가 있으면 같이 불러온다 (파이프라인은 이 표들도 같은 파일에서 읽는다).
 표와 열의 이름은 tron.db 와 같다 (extract.py 의 설명 참고: 읽지 않는 열은 없고, tx_id 는 블록 안 순번이다).
 """
 import argparse

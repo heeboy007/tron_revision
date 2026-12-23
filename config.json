@@ -6,5 +6,7 @@
     "trx_end_window_no": 424,
     "window_block_size": 200000,
     "warmup_window_block_size": 403200,
-    "lag_window_block_size": 129600
+    "lag_window_block_size": 129600,
+    "activation_table": "data/activation/activation_ids.parquet",
+    "permission_table": "data/store/account_permission"
 }

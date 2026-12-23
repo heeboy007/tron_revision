@@ -11,9 +11,8 @@ load_dotenv()
 #dataset may change, even simply moved during the project.
 #so don't directly include absolute data paths, as config.
 
+# 파이프라인이 읽는 DuckDB 파일 하나: 위임, USDT 이체, TRX 이체 (trx_tx), 서명자 (usdt_signer), 계정 생성 (account_create) 이 모두 여기에 있다
 DUCKDB_PATH = Path(os.getenv("STAGE_0_DUCKDB_PATH"))
-AC_DUCKDB_PATH = os.getenv("STAGE_0_AC_PATH")       # 계정 생성 기록 (표 account_create). 없으면 그것을 읽는 단계만 돌지 않는다
-TRX_DUCKDB_PATH = os.getenv("STAGE_0_TRX_PATH")     # TRX 이체 (view trx_tx). 없으면 TRX 를 읽는 단계만 돌지 않는다
 
 # don't touch it, we're making enough stages for the future too
 STAGE = [
@@ -36,10 +35,6 @@ def generate_alterable_config():
         "st0_duckdb_tmp": str((ROOT_PATH / "data" / "temp").absolute()),
         "st0_mendeley_label": str((ROOT_PATH / "data" / "mendeley_judicial_labels_v3").absolute()),
     }
-    if AC_DUCKDB_PATH:
-        alterable_config["st0_ac_duckdb"] = str(Path(AC_DUCKDB_PATH).absolute())
-    if TRX_DUCKDB_PATH:
-        alterable_config["st0_trx_duckdb"] = str(Path(TRX_DUCKDB_PATH).absolute())
 
     with open(ROOT_PATH / "configs" / "stage_0_dataset" / "common_alterable_config.json", "w") as f:
         json.dump(alterable_config, f, indent=4)

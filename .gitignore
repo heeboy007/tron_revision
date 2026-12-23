@@ -7,6 +7,10 @@ wheels/
 *.egg-info
 .ipynb_checkpoint
 
+#temp
+temp
+.tmp
+
 # os
 .DS_Store
 

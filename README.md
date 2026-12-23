@@ -46,9 +46,7 @@ uv sync
 uv run python -m src.replica.load -i data/replica/parquet -o data/replica/replica.duckdb --as-views
 
 # 2. Tell the pipeline where the database is.
-for name in STAGE_0_DUCKDB_PATH STAGE_0_TRX_PATH STAGE_0_AC_PATH; do
-  echo "$name=$(pwd)/data/replica/replica.duckdb"
-done > .env
+echo "STAGE_0_DUCKDB_PATH=$(pwd)/data/replica/replica.duckdb" > .env
 
 # 3. Run everything.
 uv run python main.py

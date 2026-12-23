@@ -57,7 +57,7 @@ The parquet files are packed in uncompressed tar archives (`resource_tx_part1of4
 
 ## Check
 
-`src/replica/check.py` in the code record recomputes the stage 0 caches from these files and compares them with caches made from the authors' full database. With the three added folders loaded, set `STAGE_0_TRX_PATH` and `STAGE_0_AC_PATH` in `.env` to the same DuckDB file as `STAGE_0_DUCKDB_PATH`.
+`src/replica/check.py` in the code record recomputes the stage 0 caches from these files and compares them with caches made from the authors' full database. The pipeline reads every table from the one DuckDB file named by `STAGE_0_DUCKDB_PATH` in `.env`.
 
 ## License
 
