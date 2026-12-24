@@ -113,6 +113,7 @@ baseline (전송·계정 생성 기록만, 위임 기록은 쓰지 않는다):
 4. residual boosting: baseline 의 score 를 고정하고, 남은 부분을 새 feature 만으로 맞춘 얕은 나무 몇 개를 더한다.
 
 - 3 과 4 는 baseline 의 점수를 밑값으로 두고 맞춘다. 학습 행의 밑값은 그 계정을 빼고 학습한 baseline 의 점수를 쓴다 (계정을 둘로 나눠 서로 다른 쪽으로 잰다). 자기가 학습에 쓰인 모델의 점수를 밑값으로 쓰면 새 feature 가 맡을 몫이 없어진다.
+- baseline 의 설정은 검증 스냅샷에서 고른다: num_leaves {15, 63, 255} x min_data_in_leaf {20, 100} 의 여섯 조합마다 baseline 만 학습해서, 검증 스냅샷 표본의 average precision (seed 평균) 이 가장 높은 조합. 고른 값을 baseline 과 joint 계열에 똑같이 쓴다 (baseline 에 가장 유리한 설정에서 비교한다). residual 의 얕은 나무 설정은 고정이다.
 - 나무 수는 검증 스냅샷의 학습용 표본에서 조기 종료로 정하고, 최종 학습에서는 그 수를 그대로 쓴다.
 - gating 은 따로 두지 않는다 (4 가 새 feature 가 켜진 계정에서만 값을 내면 같은 것이다).
 - 따로 학습한 모델의 score 를 섞는 방식(평균, stacking)과 baseline 의 score 를 다시 입력으로 넣는 방식은 쓰지 않는다.
@@ -140,7 +141,7 @@ seed 셋 사이의 차이는 잡음의 크기로 함께 보고한다.
 
 ## 10. baseline 2 (확정)
 
-GNN 은 baseline 1 에서 차이가 보인 뒤에 세운다.
+GNN 은 두지 않는다. baseline 에 그래프 feature (PageRank, blacklist 를 seed 로 한 personalized PageRank, coreness, blacklist 이웃 수) 가 들어 있다.
 
 ## 11. feature 캐시의 코드와 산출물 (stage 4 = blacklist_feature)
 

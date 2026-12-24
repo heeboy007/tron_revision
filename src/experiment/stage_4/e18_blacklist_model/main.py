@@ -25,8 +25,11 @@ odds 와 residual 은 baseline 의 점수를 밑값 (offset) 으로 두고 맞�
 (계정을 둘로 나눠, 한쪽으로 학습한 모델로 다른 쪽을 잰다): 자기가 학습에 쓰인 모델의 점수는 양성에 너무 높아서, 그대로 쓰면 새 feature 가 맡을 몫이 없어진다.
 
 --phase validation : 학습 스냅샷들로 학습하고, 검증 스냅샷 전체에 점수를 매긴다. 나무 수는 검증 스냅샷의 표본에서 조기 종료로 정한다.
+                     먼저 baseline 의 설정을 고른다: config 의 baseline_grid 의 조합마다 baseline 만 학습해서, 검증 스냅샷 표본의 average precision
+                     (seed 평균) 이 가장 높은 조합. 그 설정을 baseline 과 joint 계열에 똑같이 쓴다 (baseline 에 가장 유리한 설정에서 비교한다).
                      family 마다 네 방식 가운데 average precision 이 가장 높은 것을 고른다.
 --phase final      : 검증 스냅샷까지 넣어 다시 학습하고 (나무 수와 고른 방식은 validation 의 요약에서), 평가 스냅샷 전체에 점수를 매긴다.
+                     baseline 의 설정도 validation 의 요약에서 읽는다.
                      baseline 과의 차이, placebo 와의 차이를 blacklist batch 단위 재추출로 낸다.
 """
 
@@ -88,6 +91,32 @@ def odds_shift(offset: np.ndarray, y: np.ndarray, on: np.ndarray) -> float:
         else:
             high = middle
     return (low + high) / 2.0
+
+def grid_settings(grid: dict) -> list:
+    """baseline_grid ({이름: [값, ...]}) 의 모든 조합. 반환 : [{이름: 값}, ...]"""
+    settings = [{}]
+    for name, values in grid.items():
+        settings = [dict(setting, **{name: value}) for setting in settings for value in values]
+    return settings
+
+def choose_baseline(train_paths: list, valid_path: Path, conf: dict, snapshot_length: int) -> tuple:
+    """baseline 의 설정을 고른다. 반환 : (고른 설정, 조합마다의 기록)"""
+    candidates = grid_settings(conf["baseline_grid"])
+    scores = [[] for _ in candidates]
+    for seed in conf["seeds"]:
+        _, y, X, columns = load_sample(train_paths, seed)
+        _, yv, Xv, _ = load_sample([valid_path], seed)
+        index = {name: j for j, name in enumerate(columns)}
+        base = [index[name] for name in column_groups(columns, snapshot_length)["baseline"]]
+        Xb, Xvb = X[:, base], Xv[:, base]
+        del X, Xv
+        for i, candidate in enumerate(candidates):
+            model, _ = fit(Xb, y, dict(conf["model"], **candidate), seed, conf["max_rounds"], valid=(Xvb, yv), early=conf["early_stopping_rounds"])
+            scores[i].append(float(model.best_score["valid_0"]["average_precision"]))
+            print(f"[e18] grid seed {seed} {candidate}: {scores[i][-1]:.6f}", flush=True)
+    record = [{"settings": candidate, "average_precision_by_seed": values, "average_precision": float(np.mean(values))} for candidate, values in zip(candidates, scores)]
+    best = max(range(len(candidates)), key=lambda i: record[i]["average_precision"])     # 같으면 앞의 조합
+    return candidates[best], record
 
 def train_seed(seed: int, train: tuple, valid: tuple, groups: dict, conf: dict, methods: dict, fixed_rounds: dict) -> tuple:
     """seed 하나의 모델들을 학습한다.
@@ -202,10 +231,15 @@ if __name__ == "__main__":
 
     if args.phase == "validation":
         methods, fixed_rounds = {family: METHODS for family in FAMILIES}, {}
+        baseline_settings, grid_record = choose_baseline(args.train_samples, args.valid_sample, conf, snapshot_length)
     else:
         chosen = read_json(args.validation_summary)
+        baseline_settings, grid_record = chosen["baseline_settings"], None
         methods = {family: [chosen["chosen"][family]] for family in FAMILIES}
         fixed_rounds = chosen["rounds"]
+
+    conf["model"] = dict(conf["model"], **baseline_settings)
+    print(f"[e18] baseline settings {baseline_settings}", flush=True)
 
     scorers, rounds, shifts, columns = {}, {}, {}, None
     for seed in conf["seeds"]:
@@ -229,7 +263,7 @@ if __name__ == "__main__":
 
     summary = {
         "phase": args.phase, "eval_end_window": args.eval_end_window, "n_features": len(columns),
-        "n_baseline_features": len(groups["baseline"]), "seeds": conf["seeds"],
+        "n_baseline_features": len(groups["baseline"]), "seeds": conf["seeds"], "baseline_settings": baseline_settings,
         "n_on": {family: int(mask.sum()) for family, mask in on.items()},
         "n_positive_on": {family: int((mask & label).sum()) for family, mask in on.items()},
         "rounds": {name: {str(seed): rounds[seed][name] for seed in conf["seeds"]} for name in names},
@@ -237,6 +271,7 @@ if __name__ == "__main__":
         "models": measure(scores, label, block, on, conf["top_k_multiples"]),
     }
     if args.phase == "validation":
+        summary["baseline_grid"] = grid_record
         summary["chosen"] = {family: max(METHODS, key=lambda method: summary["models"][f"{family}_{method}"]["average_precision"]) for family in FAMILIES}
     else:
         summary["chosen"] = {family: methods[family][0] for family in FAMILIES}
