@@ -99,30 +99,81 @@ baseline (전송·계정 생성 기록만, 위임 기록은 쓰지 않는다):
 - 학습 표본: 양성은 전부, 음성은 스냅샷마다 균등하게 같은 수를 뽑는다.
 - weight 와 양성 복제는 쓰지 않는다. 지표가 순위라서 비율 보정이 필요 없다.
 - 메모리 상한: 모델 하나가 쓰는 전체 메모리의 최대치가 8GB 를 넘지 않게 음성 수를 정한다 (여러 모델을 동시에 돌리기 위한 값).
-  학습 행렬(float32)은 4GB 이하로 잡고, 첫 실행에서 실제 최대 점유를 재서 맞춘다.
+  학습 행렬(float32)은 2GB 이하로 잡는다 (모델마다 열을 골라 쓰느라 사본이 생긴다): 스냅샷당 음성 225,000 개 = 2GB / (feature 202 개 x 4 바이트) / 최종 학습 스냅샷 11 개. 첫 실행에서 실제 최대 점유를 잰다.
 - 음성 표본을 seed 1, 2, 3 으로 따로 뽑아 모델 셋을 학습한다. seed 사이의 차이로 잡음의 크기를 보고, 최종 순위는 세 score 의 평균으로 낸다.
 
-## 8. "+" 의 방식 (제안)
+## 8. "+" 의 방식 (확정)
 
-후보 셋을 검증 스냅샷에서만 비교해 하나를 고른다. placebo 에도 같은 셋을 똑같이 적용한다.
+후보 넷을 검증 스냅샷에서만 비교해 하나를 고른다. placebo 에도 같은 넷을 똑같이 적용한다.
 
-1. feature 로 함께 넣기
-2. score 에 더하기: baseline 의 score 를 고정하고, 남은 부분만 새 feature 로 맞춘 항을 더한다
-3. gating: 새 feature 가 켜진 계정에만 별도 모델, 나머지는 baseline 그대로
+1. 함께 학습: 새 feature 를 baseline 과 같은 모델에 넣는다.
+2. 함께 학습 + 단조 제약: 1 과 같되, 새 feature 가 커지면 score 가 내려가지 않게 제약한다.
+3. odds 보정: baseline 의 score 를 고정하고, 새 feature 가 켜진 계정의 score 에 숫자 하나를 더한다.
+   그 숫자는 학습 자료에서 "켜진 계정이 baseline 의 예상보다 몇 배 자주 blacklist 에 오르는가" 로 정한다.
+4. residual boosting: baseline 의 score 를 고정하고, 남은 부분을 새 feature 만으로 맞춘 얕은 나무 몇 개를 더한다.
 
-baseline 의 score 를 다시 입력으로 넣는 방식은 후보에서 뺀다.
+- 3 과 4 는 baseline 의 점수를 밑값으로 두고 맞춘다. 학습 행의 밑값은 그 계정을 빼고 학습한 baseline 의 점수를 쓴다 (계정을 둘로 나눠 서로 다른 쪽으로 잰다). 자기가 학습에 쓰인 모델의 점수를 밑값으로 쓰면 새 feature 가 맡을 몫이 없어진다.
+- 나무 수는 검증 스냅샷의 학습용 표본에서 조기 종료로 정하고, 최종 학습에서는 그 수를 그대로 쓴다.
+- gating 은 따로 두지 않는다 (4 가 새 feature 가 켜진 계정에서만 값을 내면 같은 것이다).
+- 따로 학습한 모델의 score 를 섞는 방식(평균, stacking)과 baseline 의 score 를 다시 입력으로 넣는 방식은 쓰지 않는다.
 
-## 9. 비교와 지표 (제안, batch 단위 추정은 확정)
+## 9. 비교와 지표 (확정)
 
 비교: (a) baseline, (b) baseline + RDH-recv-hop, (c) baseline + placebo.
 
-- 주 지표: 전체 average precision
-- 상위 k 의 precision·recall, 계정 단위와 blacklist batch 단위 (batch 는 그 안의 계정이 하나라도 상위 k 에 들면 찾은 것)
-- 보조: 새 feature 가 켜진 계정만 놓고 본 같은 지표
-- 구간 추정은 blacklist batch 단위로 다시 뽑는다 (확정)
+지표:
 
-판정: (a) 와 (b) 가 같으면 중단한다. (b) 가 (c) 보다 나아야 RDH 의 기여다.
+- 주 지표: 전체 average precision
+- 상위 k 의 precision·recall. k 는 둘이다: 그 스냅샷의 양성 수 (이때 precision = recall), 그리고 그 10 배.
+  계정 단위와 blacklist batch 단위로 낸다 (batch 는 그 안의 계정이 하나라도 상위 k 에 들면 찾은 것).
+- 보조: 새 feature 가 켜진 계정만 놓고 본 같은 지표
+
+방식 고르기: 검증 스냅샷에서 §8 의 넷 가운데 주 지표가 가장 높은 것을 고른다. 다른 지표는 보고만 한다.
+
+판정 (평가 스냅샷, 한 번):
+
+1. (b) 와 (a) 의 주 지표 차이를 blacklist batch 단위로 다시 뽑아 95% 구간을 낸다.
+2. 구간이 0 을 포함하면 "차이 없음" 으로 판정하고 멈춘다.
+3. 0 을 넘으면 (b) 와 (c) 의 차이를 같은 방법으로 본다. (b) 가 (c) 보다 나아야 RDH 의 기여다.
+
+seed 셋 사이의 차이는 잡음의 크기로 함께 보고한다.
 
 ## 10. baseline 2 (확정)
 
 GNN 은 baseline 1 에서 차이가 보인 뒤에 세운다.
+
+## 11. feature 캐시의 코드와 산출물 (stage 4 = blacklist_feature)
+
+| 단계 | 코드 | 산출물 |
+|---|---|---|
+| 금액 캐시 | `src/pipeline/stage_0/sender/st0_p14_cache_usdt_edge_amounts.py`, `st0_p15_cache_trx_edge_amounts.py` | `data/pipeline/stage_0_dataset/w{창}/p14_usdt_edge_amounts.parquet`, `p15_trx_edge_amounts.parquet` |
+| blacklist 캐시 | `src/pipeline/stage_0/creator/st0_p16_cache_usdt_blacklist.py` | `data/pipeline/stage_0_dataset/usdt_blacklist/p16_usdt_blacklist.parquet` (account, block) |
+| 공용 함수 | `src/pipeline/stage_4/snapshot.py` | |
+| 전송 feature | `src/pipeline/stage_4/st4_p1_transfer_features.py` | `data/pipeline/stage_4_blacklist_feature/e{끝 창}/p1_transfer_features/` 아래 part 파일: `u1, u8, u21, t1, t8, t21, creation` (.parquet) |
+| 그래프 위치 | `src/pipeline/stage_4/st4_p2_graph_features.py` | `.../e{끝 창}/p2_graph_features.parquet` |
+| RDH-recv-hop, placebo | `src/pipeline/stage_4/st4_p3_delegation_hop.py` | `.../e{끝 창}/p3_delegation_hop.parquet` |
+
+설정: `configs/stage_4_blacklist_feature/p1_frozen_config.json`.
+
+- p1 의 행이 단위(§4)다. p1 의 part 들은 모두 같은 계정을 같은 순서(account 오름차순), 같은 row group 경계로 담고 있어 행 위치로 나란히 읽을 수 있다. 값은 모두 FLOAT.
+- part 로 나눈 이유: 한 표로 붙이면 임시 파일이 디스크를 넘는다 (스냅샷 하나가 약 3,700만 계정 x 181 열).
+- p2, p3 는 account 로 p1 에 붙인다 (없으면 p3 는 0, p2 는 그래프에 없는 것).
+- p1 의 열 이름은 `<u|t><길이>_<이름>` (u = USDT, t = TRX). 금액은 log(1 + 값).
+- cap 은 창마다 그 창의 값으로 표시한 뒤 합친다 (원고의 common payee 와 같은 순서).
+- 그래프 위치 feature (PageRank, blacklist 를 seed 로 한 personalized PageRank, coreness) 는 21 창 전체의 USDT 그래프에서만 계산한다.
+  PageRank 는 전체 관계(방향 있음), 나머지 둘은 payee 와 sender 가 모두 cap 안인 관계(방향 없음)를 쓴다.
+  damping 0.85, restart 0.15, 반복 50 회.
+- RDH-recv-hop 의 건수(`rdh<길이>_n`)는 조건을 만족한 창의 건수 전체다. p14 가 창 안의 전송을 합쳐 두어 첫 위임 전의 건을 따로 빼지 못한다.
+- 계정 나이와 생성자 feature 는 account_create 캐시가 덮는 범위(지금은 60M 이후)에서만 값이 있고, 그 밖은 빈 값이다.
+- Snakefile 의 목표는 `stage4_blacklist_features` 다 (`rule all` 에는 없다). 규칙: `STAGE0_P14_*`, `STAGE0_P15_*`, `STAGE0_P16_*`, `STAGE4_P1_*`, `STAGE4_P2_*`, `STAGE4_P3_*`.
+
+## 12. 학습과 평가의 코드 (e17, e18)
+
+| 단계 | 코드 | 산출물 |
+|---|---|---|
+| 학습 표본 | `src/experiment/stage_4/e17_training_sample/main.py` | `data/pipeline/stage_4_blacklist_feature/e{끝 창}/e17_training_sample.parquet` |
+| 방식 고르기 | `src/experiment/stage_4/e18_blacklist_model/main.py --phase validation` | `data/pipeline/stage_4_blacklist_feature/e18_validation_summary.json` |
+| 평가 (한 번) | 같은 코드 `--phase final` | `data/pipeline/stage_4_blacklist_feature/e18_final_summary.json` |
+
+공용: `src/experiment/stage_4/features.py` (feature 읽기, 라벨), `metrics.py` (average precision, 상위 k, batch 재추출). 설정: `configs/stage_4_blacklist_feature/e18_frozen_config.json`.
+Snakefile 의 목표는 `stage4_blacklist_model` 이다. 평가 스냅샷은 final 에서만 읽는다.

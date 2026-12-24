@@ -139,28 +139,74 @@ def signer_numbers(m: Macros, root: Path, windows: list):
 
 PERMISSION_RULES = [("delegation", "Any"), ("direct_transfer", "Transfer"), ("merged", "Merged"), ("rdh", "RDH"),
                     ("standing", "Standing"), ("exclusive", "Exclusive"), ("sdh", "SDH"), ("rdh_or_sdh", "Either")]
+PERMISSION_CROSS = [("transfer_selected", "CrossBoth"), ("transfer_not_selected", "CrossTransferOnly"),
+                    ("no_transfer_selected", "CrossSelectedOnly"), ("no_transfer_not_selected", "CrossNeither")]
+E16_COLUMNS = ["provider", "recipient", "rdh_kept", "sdh_kept", "recipient_is_provider_key", "provider_is_recipient_key"]
+
+def share_text(value: float) -> str:
+    """이미 백분율인 값을 percent 와 같은 자릿수로 적는다."""
+    return percent(value, 100.0)
+
+def times_text(ratio: float) -> str:
+    """배수. 10 미만이면 소수 1자리, 그 이상은 정수."""
+    return decimal(ratio, 1) if ratio < 10 else integer(round(ratio))
 
 def permission_numbers(m: Macros, root: Path, windows: list):
-    """e16 의 요약에서: 규칙마다 고른 쌍 가운데 권한으로 이어진 쌍의 비율과, 권한으로 이어진 쌍 가운데 그 규칙이 고른 비율.
+    """e16 의 요약에서, 모집단의 쌍 전부를 놓고 센 것 (권한 기록이 블록 0 부터 있으므로 모든 쌍에서 권한 관계가 정해진다).
     창마다 센 수를 더한다 (같은 쌍이 여러 창에 있으면 창마다 센다).
-    Perm...    : 한쪽이라도 권한을 바꾼 기록이 있는 쌍만 센 것
-    PermAll... : 모집단의 쌍 전부를 센 것"""
-    summaries = [read_json(root / f"stage_3_pair_relations/w{w}/e16_permission_recall_summary.json") for w in windows]
-    for key, prefix in [("rules", "Perm"), ("rules_all", "PermAll")]:
-        total = lambda name, field: sum(summary[key][name][field] for summary in summaries)
-        linked, direct_key = total("delegation", "n_linked"), total("delegation", "n_direct_key")
-        m.add(f"{prefix}PairN", integer(total("delegation", "n")))
-        m.add(f"{prefix}LinkedN", integer(linked))
-        m.add(f"{prefix}KeyN", integer(direct_key))                      # 한쪽이 다른 쪽의 key 인 쌍
-        for name, tag in PERMISSION_RULES:
-            n, n_linked = total(name, "n"), total(name, "n_linked")
-            m.add(f"{prefix}{tag}N", integer(n))
-            m.add(f"{prefix}{tag}LinkedN", integer(n_linked))
-            m.add(f"{prefix}{tag}LinkedPct", percent(n_linked, n))
-            m.add(f"{prefix}{tag}PerLinked", per_one(n, n_linked))       # 권한으로 이어진 쌍 하나당 고른 쌍의 수
-            m.add(f"{prefix}{tag}KeyPct", percent(total(name, "n_direct_key"), n))
-            m.add(f"{prefix}{tag}FoundPct", percent(n_linked, linked))
-            m.add(f"{prefix}{tag}KeyFoundPct", percent(total(name, "n_direct_key"), direct_key))
+
+    규칙마다 (Perm<규칙>...) : 고른 쌍의 수 N, 그 가운데 권한으로 이어진 쌍 LinkedN / LinkedPct,
+        그 비율이 모집단 전체의 비율의 몇 배인가 Times, 한쪽이 다른 쪽의 key 인 쌍 KeyN / KeyPct,
+        권한으로 이어진 쌍 가운데 이 규칙이 고른 비율 FoundPct, 한쪽이 다른 쪽의 key 인 쌍 가운데 고른 비율 KeyFoundPct
+    직접 이체가 있는가 x RDH 나 SDH 가 골랐는가 (PermCross...) : 칸마다 N, LinkedN, LinkedPct
+    창별 범위 : 모집단 전체와 RDH-or-SDH 의 LinkedPct, KeyFoundPct 의 Med / Min / Max
+    서로 다른 쌍으로 센 것 (PermDistinct...) : e16 의 쌍 표 (권한으로 이어진 쌍만 들어 있다) 에서
+    """
+    folder = lambda w: root / f"stage_3_pair_relations/w{w}"
+    summaries = [read_json(folder(w) / "e16_permission_recall_summary.json") for w in windows]
+    total = lambda name, field: sum(summary["rules_all"][name][field] for summary in summaries)
+    n_all, linked, direct_key = total("delegation", "n"), total("delegation", "n_linked"), total("delegation", "n_direct_key")
+    m.add("PermLinkedN", integer(linked))
+    m.add("PermKeyN", integer(direct_key))
+    m.add("PermKeyOfLinkedPct", percent(direct_key, linked))                       # 권한으로 이어진 쌍 가운데 한쪽이 다른 쪽의 key 인 것
+    for name, tag in PERMISSION_RULES:
+        n, n_linked, n_key = total(name, "n"), total(name, "n_linked"), total(name, "n_direct_key")
+        m.add(f"Perm{tag}N", integer(n))
+        m.add(f"Perm{tag}LinkedN", integer(n_linked))
+        m.add(f"Perm{tag}LinkedPct", percent(n_linked, n))
+        m.add(f"Perm{tag}Times", times_text((n_linked / n) / (linked / n_all)))
+        m.add(f"Perm{tag}KeyN", integer(n_key))
+        m.add(f"Perm{tag}KeyPct", percent(n_key, n))
+        m.add(f"Perm{tag}FoundPct", percent(n_linked, linked))
+        m.add(f"Perm{tag}KeyFoundPct", percent(n_key, direct_key))
+    m.add("PermEitherKeyOfLinkedPct", percent(total("rdh_or_sdh", "n_direct_key"), total("rdh_or_sdh", "n_linked")))
+
+    for name, tag in PERMISSION_CROSS:
+        n = sum(summary["cross_all"][name]["n"] for summary in summaries)
+        n_linked = sum(summary["cross_all"][name]["n_linked"] for summary in summaries)
+        m.add(f"Perm{tag}N", integer(n))
+        m.add(f"Perm{tag}LinkedN", integer(n_linked))
+        m.add(f"Perm{tag}LinkedPct", percent(n_linked, n))
+
+    by_window = lambda name, top, bottom: [100.0 * summary["rules_all"][name][top] / bottom(summary) for summary in summaries]
+    m.add_range("PermAnyLinkedPct", by_window("delegation", "n_linked", lambda s: s["rules_all"]["delegation"]["n"]), share_text)
+    m.add_range("PermEitherLinkedPct", by_window("rdh_or_sdh", "n_linked", lambda s: s["rules_all"]["rdh_or_sdh"]["n"]), share_text)
+    m.add_range("PermEitherKeyFoundPct", by_window("rdh_or_sdh", "n_direct_key", lambda s: s["rules_all"]["delegation"]["n_direct_key"]), share_text)
+
+    pairs = pd.concat([pd.read_parquet(folder(w) / "e16_permission_recall.parquet", columns=E16_COLUMNS, engine="pyarrow") for w in windows],
+                      ignore_index=True)
+    pairs["rdh"] = pairs["rdh_kept"].fillna(False).astype(bool)
+    pairs["sdh"] = pairs["sdh_kept"].fillna(False).astype(bool)
+    pairs["key"] = pairs["recipient_is_provider_key"] | pairs["provider_is_recipient_key"]
+    distinct = pairs.groupby(["provider", "recipient"])[["rdh", "sdh", "key"]].any()      # 쌍마다: 어느 창에서든 그랬는가
+    selected = distinct["rdh"] | distinct["sdh"]
+    m.add("PermDistinctLinkedN", integer(len(distinct)))
+    m.add("PermDistinctKeyN", integer(distinct["key"].sum()))
+    m.add("PermDistinctEitherLinkedN", integer(selected.sum()))
+    m.add("PermDistinctRDHLinkedN", integer(distinct["rdh"].sum()))
+    m.add("PermDistinctSDHLinkedN", integer(distinct["sdh"].sum()))
+    m.add("PermDistinctEitherKeyN", integer((selected & distinct["key"]).sum()))
+    m.add("PermDistinctEitherKeyFoundPct", percent((selected & distinct["key"]).sum(), distinct["key"].sum()))
 
 def per_one(n: int, n_hit: int) -> str:
     """n / n_hit. 10 미만이면 소수 1자리, 그 이상은 정수."""

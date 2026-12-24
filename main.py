@@ -6,7 +6,7 @@ cmd = [
     "snakemake",
     "--snakefile", "Snakefile",
     "--cores", "4",
-    "--resources", "mem_mb=24000"
+    "--resources", "mem_mb=25000"
 ]
 
 def main():

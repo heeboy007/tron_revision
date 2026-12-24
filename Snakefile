@@ -804,6 +804,250 @@ rule STAGE3_E16_PERMISSION_RECALL:
         """
 
 # 논문에 들어가는 숫자: 모든 창의 산출물을 모아 매크로 파일 하나로 만든다. 원고(main.tex)는 이 파일만 읽는다.
+# ---- stage 4: blacklist 예측용 계정 feature (documents/baseline_rational.md) ----
+# rule all 에는 넣지 않는다. 만들 때는 목표를 직접 준다:  snakemake stage4_blacklist_features --cores 4 --resources mem_mb=24000
+STAGE4_CONFIG = "configs/stage_4_blacklist_feature/p1_frozen_config.json"
+with open(STAGE4_CONFIG) as f:
+    _stage4_config = json.load(f)
+STAGE4_END_WINDOWS = _stage4_config["end_windows"]
+STAGE4_SNAPSHOT_WINDOWS = _stage4_config["snapshot_windows"]
+STAGE4_PARTS = [f"{letter}{length}" for length in _stage4_config["lengths"] for letter in ("t", "u")] + ["creation"]
+STAGE4_OUT = "data/pipeline/stage_4_blacklist_feature/e{window}"
+
+def stage4_snapshot(*patterns):
+    """스냅샷(끝 창 = wildcards.window, 길이 STAGE4_SNAPSHOT_WINDOWS)의 창마다 patterns 의 파일들을 돌려주는 input 함수"""
+    def files(wildcards):
+        end = int(wildcards.window)
+        return [pattern.format(window=w) for w in range(end - STAGE4_SNAPSHOT_WINDOWS + 1, end + 1) for pattern in patterns]
+    return files
+
+STAGE4_USDT_EDGES = stage4_snapshot(
+    "data/pipeline/stage_0_dataset/w{window}/p14_usdt_edge_amounts.parquet",
+    "data/pipeline/stage_3_pair_relations/w{window}/e6_hub_cap_summary.json",
+    "data/pipeline/stage_3_pair_relations/w{window}/e13_usdt_funder_cap_summary.json")
+STAGE4_TRX_EDGES = stage4_snapshot(
+    "data/pipeline/stage_0_dataset/w{window}/p15_trx_edge_amounts.parquet",
+    "data/pipeline/stage_3_pair_relations/w{window}/e6_trx_hub_cap_summary.json",
+    "data/pipeline/stage_3_pair_relations/w{window}/e13_trx_funder_cap_summary.json")
+
+rule stage4_blacklist_features:
+    input:
+        expand(STAGE4_OUT + "/p1_transfer_features/{part}.parquet", window=STAGE4_END_WINDOWS, part=STAGE4_PARTS),
+        expand(STAGE4_OUT + "/p2_graph_features.parquet", window=STAGE4_END_WINDOWS),
+        expand(STAGE4_OUT + "/p3_delegation_hop.parquet", window=STAGE4_END_WINDOWS)
+
+rule STAGE0_P14_CACHE_USDT_EDGE_AMOUNTS:
+    resources:
+        mem_mb=6144
+    input:
+        config=stage0_window_config,
+        code="src/pipeline/stage_0/sender/st0_p14_cache_usdt_edge_amounts.py"
+    output:
+        "data/pipeline/stage_0_dataset/w{window}/p14_usdt_edge_amounts.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.sender.st0_p14_cache_usdt_edge_amounts \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output}
+        """
+
+rule STAGE0_P15_CACHE_TRX_EDGE_AMOUNTS:
+    resources:
+        mem_mb=6144
+    input:
+        config=stage0_window_config,
+        code="src/pipeline/stage_0/sender/st0_p15_cache_trx_edge_amounts.py"
+    output:
+        "data/pipeline/stage_0_dataset/w{window}/p15_trx_edge_amounts.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.sender.st0_p15_cache_trx_edge_amounts \
+            --window {wildcards.window} \
+            --config {input.config} \
+            --output {output}
+        """
+
+rule STAGE0_P16_CACHE_USDT_BLACKLIST:
+    resources:
+        mem_mb=4096
+    input:
+        code="src/pipeline/stage_0/creator/st0_p16_cache_usdt_blacklist.py"
+    output:
+        "data/pipeline/stage_0_dataset/usdt_blacklist/p16_usdt_blacklist.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_0.creator.st0_p16_cache_usdt_blacklist \
+            --output {output}
+        """
+
+rule STAGE4_P1_TRANSFER_FEATURES:
+    resources:
+        mem_mb=12288
+    input:
+        config=STAGE4_CONFIG,
+        code="src/pipeline/stage_4/st4_p1_transfer_features.py",
+        snapshot_code="src/pipeline/stage_4/snapshot.py",
+        usdt=STAGE4_USDT_EDGES,
+        trx=STAGE4_TRX_EDGES,
+        blacklist="data/pipeline/stage_0_dataset/usdt_blacklist/p16_usdt_blacklist.parquet",
+        creations="data/pipeline/stage_0_dataset/account_create/p10_account_create.parquet"
+    output:
+        expand(STAGE4_OUT + "/p1_transfer_features/{part}.parquet", part=STAGE4_PARTS, allow_missing=True)
+    params:
+        folder=STAGE4_OUT + "/p1_transfer_features"
+    shell:
+        """
+        python -m src.pipeline.stage_4.st4_p1_transfer_features \
+            --end-window {wildcards.window} \
+            --config {input.config} \
+            --blacklist {input.blacklist} \
+            --creations {input.creations} \
+            --output {params.folder}
+        """
+
+rule STAGE4_P2_GRAPH_FEATURES:
+    resources:
+        mem_mb=16384
+    input:
+        config=STAGE4_CONFIG,
+        code="src/pipeline/stage_4/st4_p2_graph_features.py",
+        snapshot_code="src/pipeline/stage_4/snapshot.py",
+        usdt=STAGE4_USDT_EDGES,
+        blacklist="data/pipeline/stage_0_dataset/usdt_blacklist/p16_usdt_blacklist.parquet"
+    output:
+        STAGE4_OUT + "/p2_graph_features.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_4.st4_p2_graph_features \
+            --end-window {wildcards.window} \
+            --config {input.config} \
+            --blacklist {input.blacklist} \
+            --output {output}
+        """
+
+rule STAGE4_P3_DELEGATION_HOP:
+    resources:
+        mem_mb=10240
+    input:
+        config=STAGE4_CONFIG,
+        code="src/pipeline/stage_4/st4_p3_delegation_hop.py",
+        snapshot_code="src/pipeline/stage_4/snapshot.py",
+        usdt=STAGE4_USDT_EDGES,
+        delegation=stage4_snapshot(
+            "data/pipeline/stage_0_dataset/w{window}/p1_dur_cache.parquet",
+            "data/pipeline/stage_2_heuristic_component/w{window}/p1_rdh_pairs.parquet")
+    output:
+        STAGE4_OUT + "/p3_delegation_hop.parquet"
+    shell:
+        """
+        python -m src.pipeline.stage_4.st4_p3_delegation_hop \
+            --end-window {wildcards.window} \
+            --config {input.config} \
+            --output {output}
+        """
+
+# ---- stage 4 의 실험: blacklist 예측 (e17 학습 표본, e18 모델). 목표:  snakemake stage4_blacklist_model --cores 4 --resources mem_mb=24000
+STAGE4_E18_CONFIG = "configs/stage_4_blacklist_feature/e18_frozen_config.json"
+with open(STAGE4_E18_CONFIG) as f:
+    _stage4_e18_config = json.load(f)
+STAGE4_SAMPLE = STAGE4_OUT + "/e17_training_sample.parquet"
+STAGE4_FEATURES = expand(STAGE4_OUT + "/p1_transfer_features/{part}.parquet", part=STAGE4_PARTS, allow_missing=True) + \
+    [STAGE4_OUT + "/p2_graph_features.parquet", STAGE4_OUT + "/p3_delegation_hop.parquet"]
+STAGE4_BLACKLIST = "data/pipeline/stage_0_dataset/usdt_blacklist/p16_usdt_blacklist.parquet"
+STAGE4_E18_CODE = ["src/experiment/stage_4/e18_blacklist_model/main.py", "src/experiment/stage_4/features.py", "src/experiment/stage_4/metrics.py"]
+
+rule stage4_blacklist_model:
+    input:
+        "data/pipeline/stage_4_blacklist_feature/e18_final_summary.json"
+
+rule STAGE4_E17_TRAINING_SAMPLE:
+    resources:
+        mem_mb=8192
+    input:
+        code="src/experiment/stage_4/e17_training_sample/main.py",
+        features_code="src/experiment/stage_4/features.py",
+        feature_config=STAGE4_CONFIG,
+        config=STAGE4_E18_CONFIG,
+        features=STAGE4_FEATURES,
+        blacklist=STAGE4_BLACKLIST
+    output:
+        STAGE4_SAMPLE
+    params:
+        folder=STAGE4_OUT
+    shell:
+        """
+        python -m src.experiment.stage_4.e17_training_sample.main \
+            --end-window {wildcards.window} \
+            --features {params.folder} \
+            --blacklist {input.blacklist} \
+            --feature-config {input.feature_config} \
+            --config {input.config} \
+            --output {output}
+        """
+
+rule STAGE4_E18_VALIDATION:
+    resources:
+        mem_mb=16384
+    threads: 4
+    input:
+        code=STAGE4_E18_CODE,
+        feature_config=STAGE4_CONFIG,
+        config=STAGE4_E18_CONFIG,
+        train=expand(STAGE4_SAMPLE, window=_stage4_e18_config["train_end_windows"]),
+        valid=STAGE4_SAMPLE.format(window=_stage4_e18_config["validation_end_window"]),
+        features=[path.format(window=_stage4_e18_config["validation_end_window"]) for path in STAGE4_FEATURES],
+        blacklist=STAGE4_BLACKLIST
+    output:
+        "data/pipeline/stage_4_blacklist_feature/e18_validation_summary.json"
+    params:
+        folder=STAGE4_OUT.format(window=_stage4_e18_config["validation_end_window"]),
+        end=_stage4_e18_config["validation_end_window"]
+    shell:
+        """
+        python -m src.experiment.stage_4.e18_blacklist_model.main \
+            --phase validation \
+            --train-samples {input.train} \
+            --valid-sample {input.valid} \
+            --eval-features {params.folder} \
+            --eval-end-window {params.end} \
+            --blacklist {input.blacklist} \
+            --feature-config {input.feature_config} \
+            --config {input.config} \
+            --output {output}
+        """
+
+rule STAGE4_E18_FINAL:
+    resources:
+        mem_mb=16384
+    threads: 4
+    input:
+        code=STAGE4_E18_CODE,
+        feature_config=STAGE4_CONFIG,
+        config=STAGE4_E18_CONFIG,
+        train=expand(STAGE4_SAMPLE, window=_stage4_e18_config["final_train_end_windows"]),
+        validation="data/pipeline/stage_4_blacklist_feature/e18_validation_summary.json",
+        features=[path.format(window=_stage4_e18_config["test_end_window"]) for path in STAGE4_FEATURES],
+        blacklist=STAGE4_BLACKLIST
+    output:
+        "data/pipeline/stage_4_blacklist_feature/e18_final_summary.json"
+    params:
+        folder=STAGE4_OUT.format(window=_stage4_e18_config["test_end_window"]),
+        end=_stage4_e18_config["test_end_window"]
+    shell:
+        """
+        python -m src.experiment.stage_4.e18_blacklist_model.main \
+            --phase final \
+            --train-samples {input.train} \
+            --validation-summary {input.validation} \
+            --eval-features {params.folder} \
+            --eval-end-window {params.end} \
+            --blacklist {input.blacklist} \
+            --feature-config {input.feature_config} \
+            --config {input.config} \
+            --output {output}
+        """
+
 PAPER_WINDOWS = STAGE0_P1_CACHE_DURATION_LAGGED_WINDOWS
 # 본문의 숫자는 정의를 만든 개발 창과 그 뒤의 확인 창을 따로 낸다. 표·그림·보충자료는 모든 창을 쓴다.
 PAPER_DEV_END = DEV_END_WINDOW
@@ -910,6 +1154,7 @@ if STAGE3_E11_DEV_WINDOWS:
             e14=expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
             e14_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_DEV_WINDOWS, heuristic=["rdh", "sdh"]),
             e16=expand("data/pipeline/stage_3_pair_relations/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_DEV_WINDOWS),
+            e16_pairs=expand("data/pipeline/stage_3_pair_relations/w{w}/e16_permission_recall.parquet", w=STAGE3_E11_DEV_WINDOWS),
             e15=expand("data/pipeline/stage_3_pair_relations/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E11_DEV_WINDOWS if stage3_e15_flag(STAGE3_E11_DEV_WINDOWS) else [], heuristic=["rdh", "sdh"]),
             e6_trx=expand("data/pipeline/stage_3_pair_relations/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1)),
             e13=expand("data/pipeline/stage_3_pair_relations/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_DEV_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_DEV_WINDOWS[-1] + 1), layer=["usdt", "trx"])
@@ -944,6 +1189,7 @@ if STAGE3_E11_CONFIRM_WINDOWS:
             e14=expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
             e14_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
             e16=expand("data/pipeline/stage_3_pair_relations/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS),
+            e16_pairs=expand("data/pipeline/stage_3_pair_relations/w{w}/e16_permission_recall.parquet", w=STAGE3_E11_CONFIRM_WINDOWS),
             e15=expand("data/pipeline/stage_3_pair_relations/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS if stage3_e15_flag(STAGE3_E11_CONFIRM_WINDOWS) else [], heuristic=["rdh", "sdh"]),
             e6_trx=expand("data/pipeline/stage_3_pair_relations/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1)),
             e13=expand("data/pipeline/stage_3_pair_relations/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1), layer=["usdt", "trx"])

@@ -18,8 +18,9 @@ DUCKDB_PATH = Path(os.getenv("STAGE_0_DUCKDB_PATH"))
 STAGE = [
     "dataset",
     "rdh_thresholds",
-    "rdh_f3", 
-    "pair_relations"
+    "heuristic_component", 
+    "pair_relations",
+    "blacklist_feature"
 ]
 
 def generate_alterable_config():

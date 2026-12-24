@@ -1,0 +1,19 @@
+{
+    "seeds": [1, 2, 3],
+    "negatives_per_snapshot": 225000,
+    "train_end_windows": [332, 339, 346, 353, 360, 367, 374, 381],
+    "validation_end_window": 402,
+    "final_train_end_windows": [332, 339, 346, 353, 360, 367, 374, 381, 388, 395, 402],
+    "test_end_window": 423,
+    "model": {"objective": "binary", "metric": "average_precision", "learning_rate": 0.05, "num_leaves": 63,
+              "min_data_in_leaf": 50, "feature_fraction": 0.8, "lambda_l2": 1.0, "num_threads": 4, "verbosity": -1},
+    "max_rounds": 2000,
+    "early_stopping_rounds": 100,
+    "residual_model": {"objective": "binary", "metric": "average_precision", "learning_rate": 0.05, "num_leaves": 4,
+                       "min_data_in_leaf": 20, "num_threads": 4, "verbosity": -1},
+    "residual_max_rounds": 300,
+    "residual_early_stopping_rounds": 50,
+    "top_k_multiples": [1, 10],
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 1
+}

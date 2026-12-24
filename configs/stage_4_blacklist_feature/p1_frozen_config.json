@@ -1,0 +1,11 @@
+{
+    "window_block_size": 200000,
+    "snapshot_windows": 21,
+    "label_windows": 21,
+    "lengths": [1, 8, 21],
+    "end_windows": [332, 339, 346, 353, 360, 367, 374, 381, 388, 395, 402, 423],
+    "pagerank_damping": 0.85,
+    "pagerank_iterations": 50,
+    "ppr_restart": 0.15,
+    "ppr_iterations": 50
+}
