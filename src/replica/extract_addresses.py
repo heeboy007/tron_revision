@@ -1,6 +1,6 @@
 """복제본(2a)에 나오는 주소 id 의 실제 주소 대응표를 뽑는다 (제한 공개 기록 2b 용).
 
-2a 의 parquet 에 등장하는 모든 주소 id (여섯 표의 주소 열 전부)를 모아 address_identity 와 맞춘다.
+2a 의 parquet 에 등장하는 모든 주소 id (일곱 표의 주소 열 전부)를 모아 address_identity 와 맞춘다.
 출력: address_id, true_address (20바이트 주소 본체), address_id 순.
 
 메모리를 적게 쓰도록 세 단계로 한다 (id 마다 1바이트짜리 표시 배열 하나, 약 2 GB 가 가장 큰 것이다):
@@ -21,7 +21,7 @@ from src.pipeline.stage_0.db_conncet import get_duckdb_connection
 
 # 표, 주소 id 가 든 열들
 ADDRESS_COLUMNS = {"resource_tx": ["from_addr", "to_addr", "signer_id"], "resource_tx_multisig": ["signer_id"], "usdt_tx": ["from_addr", "to_addr"],
-                   "trx_tx": ["from_addr", "to_addr"], "usdt_signer": ["owner", "signer_id"], "account_create": ["owner_address", "account_address"]}
+                   "trx_tx": ["from_addr", "to_addr"], "usdt_signer": ["owner", "signer_id"], "account_create": ["owner_address", "account_address"], "account_permission": ["account", "key"]}
 BATCH_ROWS = 2_000_000
 
 def mark(seen: np.ndarray, file: Path, column: str):

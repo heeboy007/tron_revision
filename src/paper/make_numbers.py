@@ -54,6 +54,28 @@ def blocks_as_text(blocks: list) -> str:
 
 # ---- 단계별로 모으기 ----
 
+def pair_key(provider, recipient) -> np.ndarray:
+    """(provider, recipient) 를 정수 하나로. 주소 id 는 2^31 보다 작다."""
+    return (np.asarray(provider, dtype=np.int64) << 32) | np.asarray(recipient, dtype=np.int64)
+
+def selected_pair_keys(root: Path, window: int) -> np.ndarray:
+    """그 창의 RDH pair 와 SDH pair (filter 를 통과한 것) 의 pair_key. 두 규칙에 다 든 pair 는 한 번."""
+    folder = root / f"stage_2_heuristic_component/w{window}"
+    keys = []
+    for name in ("p1_rdh_pairs.parquet", "p2_sdh_pairs.parquet"):
+        table = pd.read_parquet(folder / name, columns=["src", "dst", "kept"], engine="pyarrow")
+        table = table[table["kept"]]
+        keys.append(pair_key(table["src"].to_numpy(), table["dst"].to_numpy()))
+    return np.unique(np.concatenate(keys))
+
+def earlier_pair_keys(root: Path, windows: list) -> np.ndarray:
+    """windows 가운데 어느 한 창에서라도 RDH pair 나 SDH pair 였던 pair 의 pair_key (정렬됨)."""
+    return np.unique(np.concatenate([selected_pair_keys(root, w) for w in windows]))
+
+def seen_earlier(table: pd.DataFrame, earlier: np.ndarray) -> np.ndarray:
+    """table (provider, recipient) 의 줄마다: 그 pair 가 earlier 에 있는가."""
+    return np.isin(pair_key(table["provider"].to_numpy(), table["recipient"].to_numpy()), earlier)
+
 def threshold_numbers(m: Macros, root: Path, windows: list, bucket: int):
     s0 = lambda w: root / f"stage_0_dataset/w{w}"
     s1 = lambda w: root / f"stage_1_rdh_thresholds/w{w}"
@@ -161,7 +183,10 @@ def heuristic_numbers(m: Macros, root: Path, windows: list):
     m.add("RDHDistinctPairs", integer(len(set().union(*rdh_sets))))
     m.add("SDHDistinctPairs", integer(len(set().union(*sdh_sets))))
 
-def overlap_numbers(m: Macros, root: Path, windows: list):
+def overlap_numbers(m: Macros, root: Path, windows: list, earlier: np.ndarray = None):
+    """earlier (pair_key 들) 를 주면, 그 pair 를 뺀 나머지 (Fresh) 의 수치도 낸다:
+    Ov<규칙>EarlierN 빠진 pair 수, Ov<규칙>FreshN 남은 pair 수, Ov<규칙>FreshPct 남은 pair 의 이력 연결 비율,
+    Ov<규칙>FreshCtrlMaxPct 그 pair 들의 대조 가운데 큰 쪽, New<규칙>FreshPct 이력에 연결이 없던 것 가운데 다음 창에 연결된 비율."""
     s3 = lambda w: root / f"stage_3_pair_relations/w{w}"
     m.add("OverlapWinFirst", str(windows[0]))
     m.add("OverlapWinLast", str(windows[-1]))
@@ -200,6 +225,15 @@ def overlap_numbers(m: Macros, root: Path, windows: list):
                 rule_overlap.append((rows["related_history"].sum(), len(rows)))
                 rule_new.append((unrelated["next_related"].sum(), len(unrelated)))
         m.add(f"Ov{tag}CtrlMaxPct", largest(rule_overlap))
+        if earlier is not None:
+            fresh = cases[~seen_earlier(cases, earlier)]
+            fresh_controls = controls.merge(fresh[["window", "case"]], on=["window", "case"])
+            unrelated = fresh[~fresh["related_history"]]
+            m.add(f"Ov{tag}EarlierN", integer(len(cases) - len(fresh)))
+            m.add(f"Ov{tag}FreshN", integer(len(fresh)))
+            m.add(f"Ov{tag}FreshPct", percent(fresh["related_history"].sum(), len(fresh)))
+            m.add(f"Ov{tag}FreshCtrlMaxPct", largest([(rows["related_history"].sum(), len(rows)) for _, rows in fresh_controls.groupby("kind")]))
+            m.add(f"New{tag}FreshPct", percent(unrelated["next_related"].sum(), len(unrelated)))
         m.add(f"New{tag}CtrlMaxPct", largest(rule_new))
         overlap_controls += rule_overlap
         new_controls += rule_new
@@ -279,6 +313,7 @@ if __name__ == "__main__":
     parser.add_argument("--windows", type=int, nargs=2, help="first and last window of stages 0-2")
     parser.add_argument("--overlap-windows", type=int, nargs=2, help="first and last window of e7")
     parser.add_argument("--bucket", type=int, help="main bucket width of e4")
+    parser.add_argument("--earlier-windows", type=int, nargs=2, help="first and last window of an earlier period: also report the pairs that were not RDH or SDH pairs in it")
     parser.add_argument("--prefix", type=str, default="", help="prefix of every macro name (letters only)")
     parser.add_argument("-o", "--output", type=Path, help="numbers.tex")
     args = parser.parse_args()
@@ -293,7 +328,8 @@ if __name__ == "__main__":
     m.add("BucketWidth", integer(args.bucket))
     threshold_numbers(m, args.data_root, windows, args.bucket)
     heuristic_numbers(m, args.data_root, windows)
-    overlap_numbers(m, args.data_root, overlap_windows)
+    earlier = earlier_pair_keys(args.data_root, list(range(args.earlier_windows[0], args.earlier_windows[1] + 1))) if args.earlier_windows else None
+    overlap_numbers(m, args.data_root, overlap_windows, earlier)
     group_numbers(m, args.data_root, overlap_windows)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)

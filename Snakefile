@@ -1119,7 +1119,8 @@ if PAPER_CONFIRM_OVERLAP_WINDOWS:
             e7=expand("data/pipeline/stage_3_pair_relations/w{w}/e7_{heuristic}_transfer_overlap.parquet", w=PAPER_CONFIRM_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
             e7_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e7_{heuristic}_transfer_overlap_summary.json", w=PAPER_CONFIRM_OVERLAP_WINDOWS, heuristic=["rdh", "sdh"]),
             e9_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e9_overlap_by_group_summary.json", w=PAPER_CONFIRM_OVERLAP_WINDOWS),
-            e9=expand("data/pipeline/stage_3_pair_relations/w{w}/e9_overlap_by_group.parquet", w=PAPER_CONFIRM_OVERLAP_WINDOWS)
+            e9=expand("data/pipeline/stage_3_pair_relations/w{w}/e9_overlap_by_group.parquet", w=PAPER_CONFIRM_OVERLAP_WINDOWS),
+            earlier=expand("data/pipeline/stage_2_heuristic_component/w{w}/{name}", w=PAPER_DEV_WINDOWS, name=["p1_rdh_pairs.parquet", "p2_sdh_pairs.parquet"])      # 개발 창에서 이미 RDH 나 SDH pair 였던 것을 뺀 수치에 쓴다
         output: 
             "paper/numbers_confirm.tex"
         params:
@@ -1127,6 +1128,8 @@ if PAPER_CONFIRM_OVERLAP_WINDOWS:
             last=PAPER_CONFIRM_WINDOWS[-1],
             overlap_first=PAPER_CONFIRM_OVERLAP_WINDOWS[0],
             overlap_last=PAPER_CONFIRM_OVERLAP_WINDOWS[-1],
+            earlier_first=PAPER_DEV_WINDOWS[0],
+            earlier_last=PAPER_DEV_WINDOWS[-1],
             bucket=STAGE1_E4_MAIN_BUCKET_WIDTH
         shell:
             """
@@ -1136,6 +1139,7 @@ if PAPER_CONFIRM_OVERLAP_WINDOWS:
                 --overlap-windows {params.overlap_first} {params.overlap_last} \
                 --bucket {params.bucket} \
                 --prefix Cf \
+                --earlier-windows {params.earlier_first} {params.earlier_last} \
                 --output {output}
             """
 
@@ -1190,6 +1194,8 @@ if STAGE3_E11_CONFIRM_WINDOWS:
             e14_summary=expand("data/pipeline/stage_3_pair_relations/w{w}/e14_{heuristic}_signer_relations_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS, heuristic=["rdh", "sdh"]),
             e16=expand("data/pipeline/stage_3_pair_relations/w{w}/e16_permission_recall_summary.json", w=STAGE3_E11_CONFIRM_WINDOWS),
             e16_pairs=expand("data/pipeline/stage_3_pair_relations/w{w}/e16_permission_recall.parquet", w=STAGE3_E11_CONFIRM_WINDOWS),
+            selected=expand("data/pipeline/stage_2_heuristic_component/w{w}/{name}", w=STAGE3_E11_CONFIRM_WINDOWS, name=["p1_rdh_pairs.parquet", "p2_sdh_pairs.parquet"]),
+            earlier=expand("data/pipeline/stage_2_heuristic_component/w{w}/{name}", w=PAPER_DEV_WINDOWS, name=["p1_rdh_pairs.parquet", "p2_sdh_pairs.parquet"]),
             e15=expand("data/pipeline/stage_3_pair_relations/w{w}/e15_{heuristic}_activation_relations.parquet", w=STAGE3_E11_CONFIRM_WINDOWS if stage3_e15_flag(STAGE3_E11_CONFIRM_WINDOWS) else [], heuristic=["rdh", "sdh"]),
             e6_trx=expand("data/pipeline/stage_3_pair_relations/w{w}/e6_trx_hub_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1)),
             e13=expand("data/pipeline/stage_3_pair_relations/w{w}/e13_{layer}_funder_cap_summary.json", w=range(STAGE3_E11_CONFIRM_WINDOWS[0] - STAGE3_E7_HISTORY_WINDOWS + 1, STAGE3_E11_CONFIRM_WINDOWS[-1] + 1), layer=["usdt", "trx"])
@@ -1198,6 +1204,8 @@ if STAGE3_E11_CONFIRM_WINDOWS:
         params:
             first=STAGE3_E11_CONFIRM_WINDOWS[0],
             last=STAGE3_E11_CONFIRM_WINDOWS[-1],
+            earlier_first=PAPER_DEV_WINDOWS[0],
+            earlier_last=PAPER_DEV_WINDOWS[-1],
             history=STAGE3_E7_HISTORY_WINDOWS,
             activation=stage3_e15_flag(STAGE3_E11_CONFIRM_WINDOWS)
         shell:
@@ -1207,6 +1215,7 @@ if STAGE3_E11_CONFIRM_WINDOWS:
                 --windows {params.first} {params.last} \
                 --history-windows {params.history} \
                 --prefix CfTl \
+                --earlier-windows {params.earlier_first} {params.earlier_last} \
                 {params.activation} --permission \
                 --output {output}
             """

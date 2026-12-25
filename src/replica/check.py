@@ -2,7 +2,7 @@
 
 stage 0 의 함수들을 복제본 연결로 직접 부른다 (설정 파일이나 기존 캐시는 건드리지 않는다).
 stage 0 이 같으면 그 뒤 단계는 입력이 같으므로 결과도 같다.
-복제본에 trx_tx, usdt_signer, account_create 가 있으면 p9, p11, p10 도 비교한다.
+복제본에 trx_tx, usdt_signer, account_create, account_permission 이 있으면 p9, p11, p10, p12 도 비교한다.
 """
 import argparse
 from pathlib import Path
@@ -19,6 +19,7 @@ from src.pipeline.stage_0.sponsor.st0_p8_cache_standing import balance_change_by
 from src.pipeline.stage_0.sender.st0_p9_cache_trx import cache_trx_transfers
 from src.pipeline.stage_0.creator.st0_p10_cache_account_create import cache_account_create
 from src.pipeline.stage_0.controller.st0_p11_cache_window_signers import window_signers
+from src.pipeline.stage_0.creator.st0_p12_cache_account_permission import cache_account_permission
 
 def same(new: pd.DataFrame, cached_path: Path, any_order: bool = False) -> bool:
     """행의 순서와 값이 모두 같은가 (정수 폭 같은 자료형 차이는 보지 않는다).
@@ -29,7 +30,14 @@ def same(new: pd.DataFrame, cached_path: Path, any_order: bool = False) -> bool:
     if any_order:
         columns = list(new.columns)
         new, cached = new.sort_values(columns), cached.sort_values(columns)
-    return all((new[c].to_numpy() == cached[c].to_numpy()).all() for c in new.columns)
+    return all(same_column(new[c], cached[c]) for c in new.columns)
+
+def same_column(a: pd.Series, b: pd.Series) -> bool:
+    """값이 같은가. 빈 값(null)은 같은 자리에 있으면 같은 것으로 본다 (null == null 은 참이 아니라서 따로 본다)."""
+    a_null, b_null = a.isna().to_numpy(), b.isna().to_numpy()
+    if not (a_null == b_null).all():
+        return False
+    return bool((a[~a_null].to_numpy() == b[~b_null].to_numpy()).all())
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="--- replica: recompute stage 0 on the replica and compare with the caches ---")
@@ -83,6 +91,10 @@ if __name__ == "__main__":
     created = args.cache_root / "account_create" / "p10_account_create.parquet"
     if "account_create" in loaded and created.exists():
         report("-", "p10_account_create", same(cache_account_create(con), created, any_order=True))      # ORDER BY bn 뿐이다
+
+    permission = args.cache_root / "account_permission" / "p12_account_permission.parquet"
+    if "account_permission" in loaded and permission.exists():
+        report("-", "p12_account_permission", same(cache_account_permission(con), permission, any_order=True))      # 같은 key 가 한 권한에 두 번 오른 줄들 사이의 순서는 정해져 있지 않다
 
     print(f"{sum(results)} of {len(results)} the same")
     assert all(results), "복제본의 결과가 캐시와 다른 항목이 있다"

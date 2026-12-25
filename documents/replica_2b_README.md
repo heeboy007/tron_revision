@@ -6,7 +6,7 @@ This record is not needed to reproduce the paper. The code record does not read 
 
 ## File
 
-`address_identity.parquet` (zstd parquet), one row for every account identifier that appears in record 2a: as a provider, recipient or signer in `resource_tx` and `resource_tx_multisig`, as a sender or payee in `usdt_tx` and `trx_tx`, as an account or signer in `usdt_signer`, or as a creating or created account in `account_create`. Rows are sorted by `address_id`.
+`address_identity.parquet` (zstd parquet), one row for every account identifier that appears in record 2a: as a provider, recipient or signer in `resource_tx` and `resource_tx_multisig`, as a sender or payee in `usdt_tx` and `trx_tx`, as an account or signer in `usdt_signer`, as a creating or created account in `account_create`, or as an account or key in `account_permission`. Rows are sorted by `address_id`.
 
 | Column | Type | Meaning |
 |---|---|---|

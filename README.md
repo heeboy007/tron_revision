@@ -27,7 +27,7 @@ A window is 200,000 blocks. Development windows are 303–330 and confirmation w
 
 ## Data
 
-The pipeline reads one DuckDB database with six tables: `resource_tx`, `resource_tx_multisig` and `usdt_tx`, and, for the further on-chain records of the paper, `trx_tx`, `usdt_signer` and `account_create`. The replication data are published as parquet files:
+The pipeline reads one DuckDB database with seven tables: `resource_tx`, `resource_tx_multisig` and `usdt_tx`, and, for the further on-chain records of the paper, `trx_tx`, `usdt_signer`, `account_create` and `account_permission`. The replication data are published as parquet files:
 
 - Replication data (record 2a): https://doi.org/10.5281/zenodo.25473253
 - Account identifier mapping (record 2b, restricted access): https://doi.org/10.5281/zenodo.25474253

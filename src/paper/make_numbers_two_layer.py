@@ -2,7 +2,9 @@ import argparse
 import pandas as pd
 from pathlib import Path
 
-from src.paper.make_numbers import Macros, integer, decimal, percent, read_json
+import numpy as np
+
+from src.paper.make_numbers import Macros, integer, decimal, percent, read_json, pair_key, selected_pair_keys, earlier_pair_keys, seen_earlier
 
 """e11 (USDT 와 TRX 두 계층의 겹침), e12 (두 걸음 경로, 양 끝의 활동, 생성 기록), e14 (서명 관계), e15 (활성화 관계; --activation 을 줄 때만), e16 (권한 기록과의 대조; --permission 을 줄 때만), e13 과 TRX 판 e6 (상한) 의 산출물을 모아
 원고가 쓰는 매크로 파일을 만든다. 쌍은 표 4 와 같은 기준으로 센다: 쌍마다 처음 잰 창에서 한 번, 대조는 그 창에서 뽑은 것만."""
@@ -42,13 +44,20 @@ def read_pairs(root: Path, rule: str, windows: list, activation: bool) -> pd.Dat
     table["both_active"] = table["provider_active"] & table["recipient_active"]
     return table
 
-def pair_numbers(m: Macros, root: Path, windows: list, activation: bool):
+def pair_numbers(m: Macros, root: Path, windows: list, activation: bool, earlier: np.ndarray = None):
+    """earlier (pair_key 들) 를 주면, 그 pair 를 뺀 나머지의 수치도 낸다: <규칙>FreshN, FreshWithinTwoPct, FreshSignerN, FreshSignerPct."""
     for rule, tag in [("rdh", "RDH"), ("sdh", "SDH")]:
         every_window = read_pairs(root, rule, windows, activation)
         is_case = every_window["kind"] == "case"
         m.add(f"{tag}PairWindows", integer(is_case.sum()))
         cases = every_window[is_case].sort_values("window", kind="stable").drop_duplicates(["provider", "recipient"])
         controls = every_window[~is_case].merge(cases[["window", "case"]], on=["window", "case"])
+        if earlier is not None:
+            fresh = cases[~seen_earlier(cases, earlier)]
+            m.add(f"{tag}FreshN", integer(len(fresh)))
+            m.add(f"{tag}FreshWithinTwoPct", percent(fresh["within_two_hops"].sum(), len(fresh)))
+            m.add(f"{tag}FreshSignerN", integer(fresh["signer_related"].sum()))
+            m.add(f"{tag}FreshSignerPct", percent(fresh["signer_related"].sum(), len(fresh)))
 
         for rows, who in [(cases, tag), (controls, tag + "Ctrl")]:
             n = len(rows)
@@ -151,7 +160,7 @@ def times_text(ratio: float) -> str:
     """배수. 10 미만이면 소수 1자리, 그 이상은 정수."""
     return decimal(ratio, 1) if ratio < 10 else integer(round(ratio))
 
-def permission_numbers(m: Macros, root: Path, windows: list):
+def permission_numbers(m: Macros, root: Path, windows: list, earlier: np.ndarray = None):
     """e16 의 요약에서, 모집단의 쌍 전부를 놓고 센 것 (권한 기록이 블록 0 부터 있으므로 모든 쌍에서 권한 관계가 정해진다).
     창마다 센 수를 더한다 (같은 쌍이 여러 창에 있으면 창마다 센다).
 
@@ -161,6 +170,8 @@ def permission_numbers(m: Macros, root: Path, windows: list):
     직접 이체가 있는가 x RDH 나 SDH 가 골랐는가 (PermCross...) : 칸마다 N, LinkedN, LinkedPct
     창별 범위 : 모집단 전체와 RDH-or-SDH 의 LinkedPct, KeyFoundPct 의 Med / Min / Max
     서로 다른 쌍으로 센 것 (PermDistinct...) : e16 의 쌍 표 (권한으로 이어진 쌍만 들어 있다) 에서
+    earlier (pair_key 들) 를 주면, RDH 나 SDH 가 고른 pair 가운데 그 pair 를 뺀 나머지를 창마다 센 것 (PermFreshEither...) : N, LinkedN, LinkedPct, Times.
+        Times 의 분모는 위와 같은 모집단 전체의 비율이다 (모집단은 다시 거르지 않는다).
     """
     folder = lambda w: root / f"stage_3_pair_relations/w{w}"
     summaries = [read_json(folder(w) / "e16_permission_recall_summary.json") for w in windows]
@@ -208,6 +219,19 @@ def permission_numbers(m: Macros, root: Path, windows: list):
     m.add("PermDistinctEitherKeyN", integer((selected & distinct["key"]).sum()))
     m.add("PermDistinctEitherKeyFoundPct", percent((selected & distinct["key"]).sum(), distinct["key"].sum()))
 
+    if earlier is not None:
+        # 고른 pair 전부 (창마다) 는 stage 2 의 pair 표에서, 그 가운데 권한으로 이어진 것은 e16 의 쌍 표에서 센다
+        selected_by_window = [selected_pair_keys(root, w) for w in windows]
+        linked_selected = pairs[pairs["rdh"] | pairs["sdh"]]
+        assert sum(len(keys) for keys in selected_by_window) == total("rdh_or_sdh", "n"), "stage 2 의 pair 수가 e16 의 요약과 다르다"
+        assert len(linked_selected) == total("rdh_or_sdh", "n_linked"), "e16 의 쌍 표가 요약과 다르다"
+        n_fresh = sum(int((~np.isin(keys, earlier)).sum()) for keys in selected_by_window)
+        n_fresh_linked = int((~seen_earlier(linked_selected, earlier)).sum())
+        m.add("PermFreshEitherN", integer(n_fresh))
+        m.add("PermFreshEitherLinkedN", integer(n_fresh_linked))
+        m.add("PermFreshEitherLinkedPct", percent(n_fresh_linked, n_fresh))
+        m.add("PermFreshEitherTimes", times_text((n_fresh_linked / n_fresh) / (linked / n_all)))
+
 def per_one(n: int, n_hit: int) -> str:
     """n / n_hit. 10 미만이면 소수 1자리, 그 이상은 정수."""
     if n_hit == 0:
@@ -235,6 +259,7 @@ if __name__ == "__main__":
     parser.add_argument("--prefix", type=str, default="Tl", help="prefix of every macro name (letters only)")
     parser.add_argument("--activation", action="store_true", help="also read e15 (activation relations) and write its macros")
     parser.add_argument("--permission", action="store_true", help="also read e16 (permission records) and write its macros")
+    parser.add_argument("--earlier-windows", type=int, nargs=2, help="first and last window of an earlier period: also report the pairs that were not RDH or SDH pairs in it")
     parser.add_argument("-o", "--output", type=Path, help="output tex file")
     args = parser.parse_args()
 
@@ -245,10 +270,11 @@ if __name__ == "__main__":
     m.add("WinFirst", str(windows[0]))
     m.add("WinLast", str(windows[-1]))
     m.add("NWin", str(len(windows)))
-    pair_numbers(m, args.data_root, windows, args.activation)
+    earlier = earlier_pair_keys(args.data_root, list(range(args.earlier_windows[0], args.earlier_windows[1] + 1))) if args.earlier_windows else None
+    pair_numbers(m, args.data_root, windows, args.activation, earlier)
     signer_numbers(m, args.data_root, windows)
     if args.permission:
-        permission_numbers(m, args.data_root, windows)
+        permission_numbers(m, args.data_root, windows, earlier)
     cap_numbers(m, args.data_root, cap_windows, windows)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)

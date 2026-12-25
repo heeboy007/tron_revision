@@ -22,9 +22,9 @@ if __name__ == "__main__":
     parser.add_argument("-i", "--input", type=Path, help="directory written by extract.py")
     parser.add_argument("--readme", type=Path, default=Path("documents/replica_2a_README.md"))
     parser.add_argument("--files-per-archive", type=int, default=45)
-    parser.add_argument("--tables", nargs="+", default=["resource_tx", "resource_tx_multisig", "usdt_tx", "trx_tx", "usdt_signer", "account_create"],
+    parser.add_argument("--tables", nargs="+", default=["resource_tx", "resource_tx_multisig", "usdt_tx", "trx_tx", "usdt_signer", "account_create", "account_permission"],
                         help="tables to pack (a new version of the record needs only the tables that were added or changed)")
-    parser.add_argument("--keep-archives", action="store_true", help="do not rewrite an archive that is already in the output directory (only README.md and SHA256SUMS are refreshed)")
+    parser.add_argument("--keep-archives", action="store_true", help="do not rewrite an archive that is already in the output directory (only README.md and SHA256SUMS are rewritten)")
     parser.add_argument("--previous-sums", type=Path, help="SHA256SUMS of the previous version: its lines are kept for the archives not packed now")
     parser.add_argument("-o", "--output", type=Path, help="directory for the files to upload")
     args = parser.parse_args()
@@ -47,12 +47,12 @@ if __name__ == "__main__":
             print(f"{name}: {len(part)} files ({part[0].name} ~ {part[-1].name})", flush=True)
 
     shutil.copyfile(args.readme, args.output / "README.md")
-    lines = {name: sha256_of(args.output / name) for name in written + ["README.md"]}
+    lines = {name: sha256_of(args.output / name) for name in written}      # README.md 는 넣지 않는다: 설명만 고쳐도 목록이 바뀌게 된다
     kept = {}
     if args.previous_sums:
         for line in args.previous_sums.read_text().splitlines():
             digest, name = line.split("  ", 1)
-            if name not in lines:
+            if name not in lines and name != "README.md":
                 kept[name] = digest
     with open(args.output / "SHA256SUMS", "w") as f:
         for name, digest in sorted({**kept, **lines}.items()):

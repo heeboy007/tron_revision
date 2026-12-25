@@ -6,8 +6,9 @@
   usdt_tx               성공한 transfer 호출, 자기 자신에게 보낸 것 제외 (p3 의 조건).
   trx_tx                TRX 이체 (성공한 TransferContract), 자기 자신에게 보낸 것 제외 (p9 의 조건). 열은 block_number, from_addr, to_addr.
   usdt_signer           USDT 컨트랙트를 직접 부른 거래 가운데 다른 key 가 서명한 거래의 서명자 (p11 이 읽는 열: block_number, owner, signer_id, n_signers).
-  account_create        성공한 AccountCreateContract (p10 의 조건). 열 이름은 p10 이 읽는 그대로 둔다.
-뒤의 세 표는 --trx-first / --signers / --ac-db 를 준 것만 뽑는다. 앞의 두 표도 --resource-first / --usdt-first 를 준 것만 뽑는다.
+  account_create        성공한 AccountCreateContract (p10 의 조건), 처음 블록부터. 열 이름은 p10 이 읽는 그대로 둔다.
+  account_permission    권한 변경 기록 (p12 가 읽는 열 그대로), 처음 블록부터.
+뒤의 네 표는 --trx-first / --signers / --ac-db / --permissions 를 준 것만 뽑는다. 앞의 두 표도 --resource-first / --usdt-first 를 준 것만 뽑는다.
 바꾸는 것
   tx_id  원래의 32바이트 해시 대신 "같은 블록 안에서 해시 순서로 매긴 순번"(0부터)을 넣는다.
          파이프라인은 tx_id 를 (1) 같은 블록 안의 정렬, (2) resource_tx 와 resource_tx_multisig 의 연결
@@ -77,6 +78,13 @@ def extract_account_create(con, path: Path):
         ORDER BY block_number, account_address
     """, path)
 
+def extract_account_permission(con, path: Path):
+    copy_to_parquet(con, """
+        SELECT account, block, kind::VARCHAR AS kind, permission_id, key, weight, threshold, operations::VARCHAR AS operations
+        FROM account_permission
+        ORDER BY account, block, kind, permission_id, key
+    """, path)
+
 def extract_multisig(con, first_bn: int, end_bn: int, path: Path):
     """다중 서명 행. tx_id 는 extract_resource 와 같은 방식의 순번이어야 하므로, 해당 블록들의 순번을 다시 매겨 붙인다."""
     copy_to_parquet(con, f"""
@@ -102,6 +110,7 @@ if __name__ == "__main__":
     parser.add_argument("--trx-first", type=int, help="first block of trx_tx; omit to skip")
     parser.add_argument("--signers", type=int, help="first block of usdt_signer; omit to skip")
     parser.add_argument("--ac-db", type=Path, help="database with account_create; omit to skip")
+    parser.add_argument("--permissions", action="store_true", help="extract account_permission from --db")
     parser.add_argument("--end", type=int, help="end block (exclusive)")
     parser.add_argument("--chunk", type=int, default=200_000, help="blocks per file")
     parser.add_argument("--temp", type=Path, help="DuckDB spill directory")
@@ -131,7 +140,8 @@ if __name__ == "__main__":
     # 파일 하나로 쓰는 표들
     whole = [("resource_tx_multisig", args.resource_first is not None, args.db, lambda con, path: extract_multisig(con, args.resource_first, args.end, path)),
              ("usdt_signer", args.signers is not None, args.db, lambda con, path: extract_usdt_signer(con, args.signers, args.end, path)),
-             ("account_create", args.ac_db is not None, args.ac_db, extract_account_create)]
+             ("account_create", args.ac_db is not None, args.ac_db, extract_account_create),
+             ("account_permission", args.permissions, args.db, extract_account_permission)]
     for table, wanted, db, extract in whole:
         path = args.output / table / "all.parquet"
         if not wanted or path.exists():

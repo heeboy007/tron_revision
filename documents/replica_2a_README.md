@@ -13,13 +13,14 @@ All rows are on-chain records of the public TRON blockchain. The files hold only
 | `resource_tx_multisig/` | 1 | 31,150 | same range as `resource_tx` |
 | `trx_tx/` | 125 | 3,162,454,691 | 60,000,000–84,999,999 (windows 300–424) |
 | `usdt_signer/` | 1 | 27,760,075 | 60,000,000–84,999,999 |
-| `account_create/` | 1 | 14,773,416 | 60,000,000–84,999,999 |
+| `account_create/` | 1 | 45,624,283 | 0–84,999,999 |
+| `account_permission/` | 1 | 1,240,354 | 0–84,999,999 |
 
 In `resource_tx/`, `usdt_tx/` and `trx_tx/` one parquet file covers 200,000 blocks; the number in a file name is its first block. The other folders hold one file each. Total size: about 60 GB (zstd parquet).
 
-The last three folders hold the further on-chain records that the paper compares the pairs with (TRX transfers, signing keys, account creation).
+The last four folders hold the further on-chain records that the paper compares the pairs with (TRX transfers, signing keys, account creation, account permissions). Account creations and permission updates cover every block from genesis.
 
-The parquet files are packed in uncompressed tar archives (`resource_tx_part1of4.tar` … , `usdt_tx_part1of3.tar` … , `trx_tx_part1of3.tar` … , `resource_tx_multisig.tar`, `usdt_signer.tar`, `account_create.tar`). Extract every archive into the same directory to get the folders above, then run `src/replica/load.py` of the code record on that directory. `SHA256SUMS` lists the checksums of the archives.
+The parquet files are packed in uncompressed tar archives (`resource_tx_part1of4.tar` … , `usdt_tx_part1of3.tar` … , `trx_tx_part1of3.tar` … , `resource_tx_multisig.tar`, `usdt_signer.tar`, `account_create.tar`, `account_permission.tar`). Extract every archive into the same directory to get the folders above, then run `src/replica/load.py` of the code record on that directory. `SHA256SUMS` lists the checksums of the archives.
 
 ## Tables
 
@@ -47,7 +48,9 @@ The parquet files are packed in uncompressed tar archives (`resource_tx_part1of4
 
 `usdt_signer`: the signatures of the transactions that call the USDT contract directly (any function) and carry the signature of a key other than the sending account's. One row per signature of such a transaction, the sending account's own signature included: `block_number`, `owner` (the account sending the transaction), `signer_id` (account identifier of the signing key, recovered from the signature), `n_signers` (number of signatures of the transaction).
 
-`account_create`: successful `AccountCreateContract` transactions: `block_number`, `owner_address` (the creating account), `account_address` (the created account), `contract_ret` (always `SUCCESS`).
+`account_create`: successful `AccountCreateContract` transactions: `block_number`, `owner_address` (the creating account), `account_address` (the created account), `contract_ret` (always `SUCCESS`). An account appears once. Two groups of transactions are left out: 436 transactions of blocks 9,441–10,451,693 whose result field is empty, and the 1,344 transactions of blocks 51,608,670–52,197,067 that create 322 accounts more than once.
+
+`account_permission`: successful `AccountPermissionUpdateContract` transactions. An update rewrites the whole permission set of an account; there is one row for every key of every permission that the update sets: `account`, `block`, `kind` (`owner`, `witness` or `active`), `permission_id`, `key` (account identifier of the key), `weight`, `threshold`, `operations` (the operations bitmap of an active permission, as hex). The permission set of an account at a block is given by the rows of its last update before that block; an account without a row holds only its own key.
 
 ## What differs from the chain
 

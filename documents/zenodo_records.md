@@ -11,11 +11,11 @@
 - Access: Open
 - Keywords: TRON; resource delegation; fee sponsorship; blockchain forensics; stablecoin; replication
 - Related identifiers: Is supplement to → 10.5281/zenodo.25472818 (code); 2b 를 만든 뒤 Is supplemented by → 10.5281/zenodo.25474253
-- Files: `src/replica/package.py` 가 만든 폴더의 파일 전부 (tar 13개, README.md, SHA256SUMS)
+- Files: `src/replica/package.py` 가 만든 폴더의 파일 전부 (tar 14개, README.md, SHA256SUMS)
 
 Description:
 
-> Replication data for the paper "Resource Delegation as a Forensic Signal in TRON: Market Characterization and Overlap With Transfer History". The files hold the on-chain records that the pipeline of the code record 10.5281/zenodo.25472818 reads, parsed from a TRON Fullnode snapshot: successful ENERGY and BANDWIDTH delegations and reclamations (DelegateResourceContract, UnDelegateResourceContract) with their signers, from the start of Stake 2.0 to block 84,999,999 (2,353,938,480 rows), and successful direct transfer calls of the USDT (TRC-20) contract in blocks 60,600,000–84,999,999 (1,838,681,889 rows). For the further on-chain records of the paper, the record also holds, for blocks 60,000,000–84,999,999, the TRX transfers (TransferContract; 3,162,454,691 rows), the signatures of the USDT calls that carry the signature of a key other than the sender's (27,760,075 rows) and the account creations (AccountCreateContract; 14,773,416 rows).
+> Replication data for the paper "Resource Delegation as a Forensic Signal in TRON: Market Characterization and Overlap With Transfer History". The files hold the on-chain records that the pipeline of the code record 10.5281/zenodo.25472818 reads, parsed from a TRON Fullnode snapshot: successful ENERGY and BANDWIDTH delegations and reclamations (DelegateResourceContract, UnDelegateResourceContract) with their signers, from the start of Stake 2.0 to block 84,999,999 (2,353,938,480 rows), and successful direct transfer calls of the USDT (TRC-20) contract in blocks 60,600,000–84,999,999 (1,838,681,889 rows). For the further on-chain records of the paper, the record also holds, for blocks 60,000,000–84,999,999, the TRX transfers (TransferContract; 3,162,454,691 rows) and the signatures of the USDT calls that carry the signature of a key other than the sender's (27,760,075 rows); and, from genesis to block 84,999,999, the account creations (AccountCreateContract; 45,624,283 rows) and the permission updates (AccountPermissionUpdateContract; 1,240,354 rows, one per key).
 >
 > The records are zstd parquet files, one per 200,000 blocks, packed in uncompressed tar archives. Extract all archives into one directory, build a DuckDB database with `src/replica/load.py` of the code record, and run `main.py`; this reproduces every number, table and figure of the paper for windows 303–424.
 >
@@ -29,7 +29,7 @@ Description:
 - Access: Restricted files, access requests allowed (logged-in users only)
 - Keywords: 2a 와 같다
 - Related identifiers: Is supplement to → 10.5281/zenodo.25473253
-- Files: `data/replica/zenodo_2b/` 의 `address_identity.parquet`, `README.md` (`documents/replica_2b_README.md` 의 사본), `SHA256SUMS`
+- Files: `data/replica/zenodo_2b_new/` 의 `address_identity.parquet`, `README.md` (`documents/replica_2b_README.md` 의 사본), `SHA256SUMS`
 - 주의: 제목·설명·파일 이름은 누구에게나 보이므로 실제 주소를 적지 않는다.
 
 Description:
