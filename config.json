@@ -6,6 +6,5 @@
     "trx_end_window_no": 424,
     "window_block_size": 200000,
     "warmup_window_block_size": 403200,
-    "lag_window_block_size": 129600,
-    "activation_end_window_no": 329
+    "lag_window_block_size": 129600
 }
