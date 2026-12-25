@@ -62,7 +62,7 @@ To run fewer windows first, lower `confirm_end_window_no` in `config.json` and `
 ## Reproducibility
 
 - The random steps are seeded: the provider bootstrap of the menu selection (`e1`), the control pairs (`e7`) and the group sampling (`e9`).
-- `src/replica/check.py` recomputes the stage 0 caches from the replication database and compares them with caches made from the authors' full database. The two agree for the windows we compared (303, 330, 344, 380, 424), for the three main tables and for the three further tables.
+- `src/replica/check.py` recomputes the stage 0 caches from the replication database and compares them with caches made from the authors' full database. The two agree for the windows we compared (303, 330, 344, 380, 424), for the three main tables and for the further tables (`trx_tx` and `usdt_signer` for those windows; `account_create` and `account_permission`, which are not divided by window, as a whole).
 - Not reproducible from this repository: obtaining the records from the chain. `documents/raw_format.md` describes the intermediate block files that the authors' parser writes.
 
 ## Where the numbers in the paper come from
